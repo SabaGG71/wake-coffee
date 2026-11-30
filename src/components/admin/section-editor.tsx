@@ -1,0 +1,245 @@
+"use client"
+
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
+import { CheckCircle2Icon, ExternalLinkIcon, EyeIcon, EyeOffIcon, LoaderCircleIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
+import { cn } from "@/lib/utils"
+import type { Field } from "@/cms/types"
+import { deleteBlock, resetSection, saveSection, setSectionVisible } from "@/app/admin/actions"
+import { FieldControl } from "@/components/admin/fields"
+import { Card, btn, timeAgo } from "@/components/admin/ui"
+
+// Whether the section is on the site, for sections that can be hidden.
+// `item` is what gets hidden: "menu.tea" hides with "Classics and tea".
+export type Visibility = { page: string; item: string; hidden: boolean; label: string }
+
+type Props = {
+  sectionKey: string
+  title: string
+  description: string
+  path: string
+  back: { href: string; label: string }
+  fields: Field[]
+  initial: Record<string, unknown>
+  edited: boolean
+  updatedAt: string | null
+  // A section added in the editor: it can be deleted, and has no original.
+  block?: boolean
+  visibility?: Visibility | null
+}
+
+export function SectionEditor({ sectionKey, title, description, path, back, fields, initial, edited, updatedAt, block = false, visibility = null }: Props) {
+  const router = useRouter()
+  const [value, setValue] = useState(initial)
+  const [saved, setSaved] = useState(() => JSON.stringify(initial))
+  const [formKey, setFormKey] = useState(0)
+  const [status, setStatus] = useState<{ kind: "idle" | "saved" | "error"; message?: string }>({ kind: "idle" })
+  const [meta, setMeta] = useState({ edited, updatedAt })
+  const [hidden, setHidden] = useState(visibility?.hidden ?? false)
+  const [pending, start] = useTransition()
+
+  const dirty = useMemo(() => JSON.stringify(value) !== saved, [value, saved])
+
+  const save = useCallback(() => {
+    if (pending) return
+    const json = JSON.stringify(value)
+    start(async () => {
+      const result = await saveSection(sectionKey, json)
+      if (result.ok) {
+        setSaved(json)
+        setMeta({ edited: true, updatedAt: result.data.updatedAt })
+        setStatus({ kind: "saved" })
+      } else {
+        setStatus({ kind: "error", message: result.error })
+      }
+    })
+  }, [pending, sectionKey, value])
+
+  const discard = () => {
+    setValue(JSON.parse(saved))
+    setFormKey((k) => k + 1)
+    setStatus({ kind: "idle" })
+  }
+
+  const reset = () => {
+    if (!window.confirm("Bring back the original text and photos for this part? Your changes to it will be removed.")) return
+    start(async () => {
+      const result = await resetSection(sectionKey)
+      if (result.ok) {
+        setValue(result.data.value)
+        setSaved(JSON.stringify(result.data.value))
+        setFormKey((k) => k + 1)
+        setMeta({ edited: false, updatedAt: null })
+        setStatus({ kind: "saved", message: "Back to the original." })
+      } else {
+        setStatus({ kind: "error", message: result.error })
+      }
+    })
+  }
+
+  // Showing saves first, so what goes live is what's on screen.
+  const setVisible = (visible: boolean) => {
+    if (!visibility) return
+    start(async () => {
+      if (visible && dirty) {
+        const json = JSON.stringify(value)
+        const result = await saveSection(sectionKey, json)
+        if (!result.ok) return setStatus({ kind: "error", message: result.error })
+        setSaved(json)
+        setMeta({ edited: true, updatedAt: result.data.updatedAt })
+      }
+      const result = await setSectionVisible(visibility.page, visibility.item, visible)
+      if (result.ok) {
+        setHidden(!visible)
+        setStatus({ kind: "saved", message: visible ? "It’s on the site now." : "Hidden. Visitors don’t see it anymore, and your text is kept." })
+      } else {
+        setStatus({ kind: "error", message: result.error })
+      }
+    })
+  }
+
+  const remove = () => {
+    if (!window.confirm("Delete this section? Its text and photo choices go with it. This can’t be undone.")) return
+    start(async () => {
+      const result = await deleteBlock(sectionKey)
+      if (result.ok) router.push(back.href)
+      else setStatus({ kind: "error", message: result.error })
+    })
+  }
+
+  // Ctrl/Cmd + S saves; leaving with unsaved changes asks first.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault()
+        if (dirty) save()
+      }
+    }
+    const onLeave = (e: BeforeUnloadEvent) => {
+      if (dirty) e.preventDefault()
+    }
+    window.addEventListener("keydown", onKey)
+    window.addEventListener("beforeunload", onLeave)
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      window.removeEventListener("beforeunload", onLeave)
+    }
+  }, [dirty, save])
+
+  return (
+    <div className="pb-28">
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <Link
+            href={back.href}
+            onClick={(e) => {
+              if (dirty && !window.confirm("You have changes that aren’t saved. Leave anyway?")) e.preventDefault()
+            }}
+            className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-teal-deep hover:underline"
+          >
+            <span aria-hidden>←</span> {back.label}
+          </Link>
+          <h1 className="font-heading text-[1.625rem] leading-tight font-semibold tracking-[-0.01em] text-ink">{title}</h1>
+          <p className="mt-1.5 max-w-2xl text-[0.9375rem] leading-relaxed text-slate">{description}</p>
+          <p className="mt-2 text-xs text-slate/80">
+            {meta.edited && meta.updatedAt ? `Last saved ${timeAgo(meta.updatedAt)}` : "Showing the original text"}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {visibility && !hidden && (
+            <button type="button" onClick={() => setVisible(false)} disabled={pending} className={cn(btn.base, btn.secondary)}>
+              <EyeOffIcon className="size-4" aria-hidden /> Hide from the site
+            </button>
+          )}
+          {!block && meta.edited && (
+            <button type="button" onClick={reset} disabled={pending} className={cn(btn.base, btn.secondary)}>
+              <RotateCcwIcon className="size-4" aria-hidden /> Reset to original
+            </button>
+          )}
+          {block && (
+            <button type="button" onClick={remove} disabled={pending} className={cn(btn.base, btn.danger)}>
+              <Trash2Icon className="size-4" aria-hidden /> Delete section
+            </button>
+          )}
+          {!hidden && (
+            <a href={path} target="_blank" rel="noopener noreferrer" className={cn(btn.base, btn.secondary)}>
+              View on site <ExternalLinkIcon className="size-4" aria-hidden />
+            </a>
+          )}
+        </div>
+      </div>
+
+      {visibility && hidden && (
+        <div className="mb-6 flex flex-col gap-4 rounded-xl border border-[#ecd58c] bg-[#fdf7e1] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <EyeOffIcon className="mt-0.5 size-5 shrink-0 text-[#8a6a0c]" aria-hidden />
+            <div>
+              <p className="text-[0.9375rem] font-semibold text-ink">
+                {block ? "This section is hidden for now" : `“${visibility.label}” is hidden`}
+              </p>
+              <p className="mt-0.5 text-sm leading-relaxed text-slate">
+                {block
+                  ? "Fill it in, then press Show. Visitors only see it after that."
+                  : "Visitors don’t see it. Your text is kept for when you show it again."}
+              </p>
+            </div>
+          </div>
+          <button type="button" onClick={() => setVisible(true)} disabled={pending} className={cn(btn.base, btn.primary, "shrink-0")}>
+            <EyeIcon className="size-4" aria-hidden /> {dirty ? "Save and show on the site" : "Show on the site"}
+          </button>
+        </div>
+      )}
+
+      <Card key={formKey} className="space-y-7 p-5 sm:p-7">
+        {fields.map((field) => (
+          <FieldControl
+            key={field.key}
+            field={field}
+            value={value[field.key]}
+            onChange={(v) => setValue((current) => ({ ...current, [field.key]: v }))}
+          />
+        ))}
+      </Card>
+
+      {/* The save bar stays at the bottom of the screen. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-ink/10 bg-white/95 backdrop-blur lg:left-64">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
+          <p className="min-w-0 text-sm" role="status" aria-live="polite">
+            {pending ? (
+              <span className="inline-flex items-center gap-2 text-slate">
+                <LoaderCircleIcon className="size-4 animate-spin" aria-hidden /> Saving…
+              </span>
+            ) : status.kind === "error" ? (
+              <span className="text-[#b42318]">{status.message}</span>
+            ) : status.kind === "saved" && !dirty ? (
+              <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-teal-deep">
+                <CheckCircle2Icon className="size-4" aria-hidden />
+                {status.message ?? (hidden ? "Saved. It stays hidden until you show it." : "Saved. It’s on the site now.")}
+                {!hidden && (
+                  <a href={path} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+                    View it
+                  </a>
+                )}
+              </span>
+            ) : dirty ? (
+              <span className="font-medium text-ink">You have changes that aren’t saved</span>
+            ) : (
+              <span className="text-slate">No changes</span>
+            )}
+          </p>
+          <div className="flex items-center gap-2">
+            {dirty && (
+              <button type="button" onClick={discard} disabled={pending} className={cn(btn.base, btn.secondary)}>
+                Discard
+              </button>
+            )}
+            <button type="button" onClick={save} disabled={!dirty || pending} className={cn(btn.base, btn.primary, "min-w-28")}>
+              {pending ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

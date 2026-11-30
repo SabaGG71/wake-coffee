@@ -1,0 +1,530 @@
+"use client"
+
+import dynamic from "next/dynamic"
+import { useCallback, useId, useState } from "react"
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ImageIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { cn } from "@/lib/utils"
+import { thumbnail } from "@/lib/assets"
+import { richToText } from "@/cms/rich"
+import { slugify } from "@/cms/paths"
+import type { Field, ImageValue, Rich, TableValue } from "@/cms/types"
+import { PhotoPicker, type Picked } from "@/components/admin/photo-picker"
+import { btn } from "@/components/admin/ui"
+
+const RichEditor = dynamic(() => import("@/components/admin/rich-editor"), {
+  ssr: false,
+  loading: () => <div className="min-h-[9.5rem] animate-pulse rounded-lg border border-ink/15 bg-white" />,
+})
+
+const inputClass =
+  "w-full rounded-lg border border-ink/15 bg-white px-3.5 text-[0.9375rem] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-slate/45 focus:border-teal focus:ring-3 focus:ring-teal/20"
+
+type Value = unknown
+type OnChange = (value: Value) => void
+
+// An empty value for a new list item.
+export function emptyValue(field: Field): Value {
+  switch (field.type) {
+    case "text":
+    case "slug":
+    case "rich":
+      return ""
+    case "image":
+      return { src: "", alt: "" }
+    case "select":
+      return field.options[0]?.value ?? ""
+    case "toggle":
+      return false
+    case "colors":
+      return []
+    case "list":
+      return []
+    case "table":
+      return { columns: [], rows: [] }
+  }
+}
+
+function Label({ htmlFor, field }: { htmlFor?: string; field: Field }) {
+  return (
+    <div className="mb-1.5">
+      <label htmlFor={htmlFor} className="block text-sm font-medium text-ink">
+        {field.label}
+      </label>
+      {field.help && <p className="mt-0.5 text-xs leading-relaxed text-slate">{field.help}</p>}
+    </div>
+  )
+}
+
+// ---- Text ------------------------------------------------------------------
+function TextField({ field, value, onChange }: { field: Extract<Field, { type: "text" }>; value: string; onChange: OnChange }) {
+  const id = useId()
+  return (
+    <div>
+      <Label htmlFor={id} field={field} />
+      {field.multiline ? (
+        <textarea
+          id={id}
+          value={value}
+          rows={Math.min(8, Math.max(2, Math.ceil((value?.length ?? 0) / 70)))}
+          onChange={(e) => onChange(e.target.value)}
+          className={cn(inputClass, "resize-y py-2.5 leading-relaxed")}
+        />
+      ) : (
+        <input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder} className={cn(inputClass, "h-10")} />
+      )}
+    </div>
+  )
+}
+
+// ---- Page address ------------------------------------------------------------
+// Typed the way it will read in the browser: lowercase, dashes for spaces.
+function SlugField({ field, value, onChange }: { field: Field; value: string; onChange: OnChange }) {
+  const id = useId()
+  const live = (v: string) =>
+    v
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/\s+/g, "-")
+      .replace(/[^a-z0-9-]/g, "")
+  return (
+    <div>
+      <Label htmlFor={id} field={field} />
+      <div className="flex h-10 overflow-hidden rounded-lg border border-ink/15 bg-white transition-[border-color,box-shadow] focus-within:border-teal focus-within:ring-3 focus-within:ring-teal/20">
+        <span className="flex items-center border-r border-ink/10 bg-[#faf9f6] px-3 font-mono text-sm text-slate" aria-hidden>
+          /
+        </span>
+        <input
+          id={id}
+          value={value}
+          spellCheck={false}
+          autoCapitalize="none"
+          autoCorrect="off"
+          onChange={(e) => onChange(live(e.target.value))}
+          onBlur={(e) => onChange(slugify(e.target.value))}
+          className="min-w-0 flex-1 px-3 font-mono text-sm text-ink outline-none"
+        />
+      </div>
+    </div>
+  )
+}
+
+// ---- Rich text -------------------------------------------------------------
+function RichField({ field, value, onChange }: { field: Field; value: Rich; onChange: OnChange }) {
+  const id = useId()
+  return (
+    <div>
+      <Label htmlFor={id} field={field} />
+      <RichEditor id={id} value={value} onChange={onChange} />
+    </div>
+  )
+}
+
+// ---- Photo -----------------------------------------------------------------
+function ImageField({ field, value, onChange }: { field: Field; value: ImageValue; onChange: OnChange }) {
+  const [open, setOpen] = useState(false)
+  const altId = useId()
+  const v = value ?? { src: "", alt: "" }
+  const src = v.src ? thumbnail(v.src) : null
+  const close = useCallback(() => setOpen(false), [])
+
+  return (
+    <div>
+      <Label field={field} />
+      <div className="flex flex-col gap-4 rounded-lg border border-ink/10 bg-[#faf9f6] p-3 sm:flex-row sm:items-start">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="group relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-md border border-ink/10 bg-[#f0eee9] sm:w-44"
+          aria-label="Change the photo"
+        >
+          {src ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={src} alt="" className="size-full object-cover" />
+          ) : (
+            <span className="flex size-full flex-col items-center justify-center gap-1.5 text-xs text-slate">
+              <ImageIcon className="size-6" aria-hidden />
+              No photo
+            </span>
+          )}
+          <span className="absolute inset-0 flex items-center justify-center bg-ink/45 text-sm font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">
+            Change
+          </span>
+        </button>
+        <div className="min-w-0 flex-1 space-y-3">
+          <div>
+            <label htmlFor={altId} className="block text-xs font-medium text-slate">
+              What the photo shows
+            </label>
+            <textarea
+              id={altId}
+              rows={2}
+              value={v.alt}
+              onChange={(e) => onChange({ ...v, alt: e.target.value })}
+              placeholder="For example: the Tap Truck pouring draft lattes at a wedding"
+              className={cn(inputClass, "mt-1 resize-none py-2 text-sm leading-relaxed")}
+            />
+            <p className="mt-1 text-xs text-slate/80">Read by Google and by people who can’t see the photo.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setOpen(true)} className={cn(btn.base, btn.secondary, "h-9")}>
+              {v.src ? "Change photo" : "Choose a photo"}
+            </button>
+            {v.src && (
+              <button type="button" onClick={() => onChange({ src: "", alt: "" })} className={cn(btn.base, btn.danger, "h-9")}>
+                Remove
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      <PhotoPicker
+        open={open}
+        current={v.src}
+        onClose={close}
+        onPick={(p: Picked) => {
+          onChange({ src: p.src, alt: v.alt || p.alt || "" })
+          setOpen(false)
+        }}
+      />
+    </div>
+  )
+}
+
+// ---- Choice ----------------------------------------------------------------
+function SelectField({ field, value, onChange }: { field: Extract<Field, { type: "select" }>; value: string; onChange: OnChange }) {
+  return (
+    <div>
+      <Label field={field} />
+      <div className="inline-flex flex-wrap rounded-lg bg-[#f0eee9] p-1" role="radiogroup" aria-label={field.label}>
+        {field.options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              "rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors",
+              value === o.value ? "bg-white text-ink shadow-sm" : "text-slate hover:text-ink",
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ---- On / off --------------------------------------------------------------
+function ToggleField({ field, value, onChange }: { field: Field; value: boolean; onChange: OnChange }) {
+  const id = useId()
+  return (
+    <div className="flex items-start justify-between gap-6 rounded-lg border border-ink/10 bg-[#faf9f6] px-4 py-3">
+      <div>
+        <label htmlFor={id} className="block text-sm font-medium text-ink">
+          {field.label}
+        </label>
+        {field.help && <p className="mt-0.5 text-xs leading-relaxed text-slate">{field.help}</p>}
+      </div>
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={Boolean(value)}
+        onClick={() => onChange(!value)}
+        className={cn("relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors", value ? "bg-teal-deep" : "bg-ink/20")}
+      >
+        <span className={cn("absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform", value && "translate-x-5")} />
+      </button>
+    </div>
+  )
+}
+
+// ---- Colors ----------------------------------------------------------------
+function ColorsField({ field, value, onChange }: { field: Extract<Field, { type: "colors" }>; value: string[]; onChange: OnChange }) {
+  const colors = value ?? []
+  return (
+    <div>
+      <Label field={field} />
+      <div className="flex flex-wrap items-center gap-2">
+        {colors.map((c, i) => (
+          <span key={i} className="flex items-center gap-1 rounded-lg border border-ink/10 bg-white py-1 pr-1 pl-1.5">
+            <input
+              type="color"
+              value={c}
+              onChange={(e) => onChange(colors.map((x, j) => (j === i ? e.target.value : x)))}
+              className="size-7 cursor-pointer rounded border-0 bg-transparent p-0"
+              aria-label={`Color ${i + 1}`}
+            />
+            <button
+              type="button"
+              onClick={() => onChange(colors.filter((_, j) => j !== i))}
+              className="inline-flex size-6 items-center justify-center rounded text-slate hover:bg-[#fef3f2] hover:text-[#b42318]"
+              aria-label={`Remove color ${i + 1}`}
+            >
+              <Trash2Icon className="size-3.5" />
+            </button>
+          </span>
+        ))}
+        {colors.length < field.max && (
+          <button type="button" onClick={() => onChange([...colors, "#21857a"])} className={cn(btn.base, btn.quiet, "h-9")}>
+            <PlusIcon className="size-4" aria-hidden /> Add a color
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ---- Comparison table ------------------------------------------------------
+const CELL_OPTIONS = [
+  { value: "yes", label: "✓" },
+  { value: "", label: "Blank" },
+  { value: "dots:1", label: "●○○" },
+  { value: "dots:2", label: "●●○" },
+  { value: "dots:3", label: "●●●" },
+]
+
+function CellInput({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  const preset = CELL_OPTIONS.some((o) => o.value === value)
+  const [custom, setCustom] = useState(!preset)
+  return (
+    <div className="flex flex-col gap-1">
+      <select
+        aria-label={label}
+        value={custom ? "__text" : value}
+        onChange={(e) => {
+          if (e.target.value === "__text") {
+            setCustom(true)
+            onChange(value && !preset ? value : "")
+          } else {
+            setCustom(false)
+            onChange(e.target.value)
+          }
+        }}
+        className="h-9 w-full rounded-md border border-ink/15 bg-white px-2 text-sm outline-none focus:border-teal"
+      >
+        {CELL_OPTIONS.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+        <option value="__text">Text…</option>
+      </select>
+      {custom && (
+        <input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="For example: Drip Only"
+          className="h-9 w-full rounded-md border border-ink/15 bg-white px-2 text-sm outline-none focus:border-teal"
+          aria-label={`${label}, text`}
+        />
+      )}
+    </div>
+  )
+}
+
+function TableField({ field, value, onChange }: { field: Field; value: TableValue; onChange: OnChange }) {
+  const t = value ?? { columns: [], rows: [] }
+  const set = (next: Partial<TableValue>) => onChange({ ...t, ...next })
+  const setCell = (r: number, c: number, v: string) =>
+    set({ rows: t.rows.map((row, i) => (i === r ? { ...row, cells: t.columns.map((_, j) => (j === c ? v : row.cells[j] ?? "")) } : row)) })
+
+  return (
+    <div>
+      <Label field={field} />
+      <div className="overflow-x-auto rounded-lg border border-ink/10">
+        <table className="w-full min-w-[40rem] border-collapse text-sm">
+          <thead className="bg-[#faf9f6]">
+            <tr>
+              <th className="w-48 border-b border-ink/10 p-2 text-left text-xs font-medium text-slate">Row</th>
+              {t.columns.map((col, c) => (
+                <th key={c} className="border-b border-l border-ink/10 p-2">
+                  <div className="flex items-center gap-1">
+                    <input
+                      value={col}
+                      onChange={(e) => set({ columns: t.columns.map((x, j) => (j === c ? e.target.value : x)) })}
+                      className="h-9 w-full min-w-0 rounded-md border border-ink/15 bg-white px-2 text-sm font-semibold outline-none focus:border-teal"
+                      aria-label={`Column ${c + 1} heading`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => set({ columns: t.columns.filter((_, j) => j !== c), rows: t.rows.map((row) => ({ ...row, cells: row.cells.filter((_, j) => j !== c) })) })}
+                      className="inline-flex size-7 shrink-0 items-center justify-center rounded text-slate hover:bg-[#fef3f2] hover:text-[#b42318]"
+                      aria-label={`Remove column ${c + 1}`}
+                    >
+                      <Trash2Icon className="size-3.5" />
+                    </button>
+                  </div>
+                </th>
+              ))}
+              <th className="w-10 border-b border-l border-ink/10 p-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {t.rows.map((row, r) => (
+              <tr key={r}>
+                <td className="border-b border-ink/10 p-2 align-top">
+                  <input
+                    value={row.label}
+                    onChange={(e) => set({ rows: t.rows.map((x, i) => (i === r ? { ...x, label: e.target.value } : x)) })}
+                    className="h-9 w-full rounded-md border border-ink/15 bg-white px-2 text-sm outline-none focus:border-teal"
+                    aria-label={`Row ${r + 1} label`}
+                  />
+                </td>
+                {t.columns.map((col, c) => (
+                  <td key={c} className="border-b border-l border-ink/10 p-2 align-top">
+                    <CellInput value={row.cells[c] ?? ""} onChange={(v) => setCell(r, c, v)} label={`${row.label || `Row ${r + 1}`}, ${col || `column ${c + 1}`}`} />
+                  </td>
+                ))}
+                <td className="border-b border-l border-ink/10 p-2 text-center align-top">
+                  <button
+                    type="button"
+                    onClick={() => set({ rows: t.rows.filter((_, i) => i !== r) })}
+                    className="inline-flex size-9 items-center justify-center rounded text-slate hover:bg-[#fef3f2] hover:text-[#b42318]"
+                    aria-label={`Remove row ${r + 1}`}
+                  >
+                    <Trash2Icon className="size-4" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" onClick={() => set({ rows: [...t.rows, { label: "", cells: t.columns.map(() => "") }] })} className={cn(btn.base, btn.quiet, "h-9")}>
+          <PlusIcon className="size-4" aria-hidden /> Add a row
+        </button>
+        {t.columns.length < 6 && (
+          <button type="button" onClick={() => set({ columns: [...t.columns, ""], rows: t.rows.map((row) => ({ ...row, cells: [...row.cells, ""] })) })} className={cn(btn.base, btn.quiet, "h-9")}>
+            <PlusIcon className="size-4" aria-hidden /> Add a column
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ---- Lists -----------------------------------------------------------------
+function itemTitle(field: Extract<Field, { type: "list" }>, item: Record<string, unknown>, index: number) {
+  const raw = field.titleKey ? item[field.titleKey] : undefined
+  const fromImage = (item.image as ImageValue | undefined)?.alt
+  const text = typeof raw === "string" ? raw : raw ? richToText(raw as Rich) : fromImage
+  return text?.trim() || `${field.itemName[0].toUpperCase()}${field.itemName.slice(1)} ${index + 1}`
+}
+
+function ListField({ field, value, onChange }: { field: Extract<Field, { type: "list" }>; value: Record<string, unknown>[]; onChange: OnChange }) {
+  const items = value ?? []
+  const single = field.item.length === 1 && field.item[0].type === "text"
+  const [open, setOpen] = useState<number | null>(null)
+  const full = field.max !== undefined && items.length >= field.max
+
+  const update = (i: number, next: Record<string, unknown>) => onChange(items.map((x, j) => (j === i ? next : x)))
+  const move = (i: number, to: number) => {
+    if (to < 0 || to >= items.length) return
+    const next = [...items]
+    const [moved] = next.splice(i, 1)
+    next.splice(to, 0, moved)
+    onChange(next)
+    if (open === i) setOpen(to)
+  }
+  const remove = (i: number) => {
+    const name = itemTitle(field, items[i], i)
+    if (!window.confirm(`Remove “${name}”?`)) return
+    onChange(items.filter((_, j) => j !== i))
+    setOpen(null)
+  }
+  const add = () => {
+    onChange([...items, Object.fromEntries(field.item.map((f) => [f.key, emptyValue(f)]))])
+    setOpen(items.length)
+  }
+
+  const controls = (i: number) => (
+    <span className="flex shrink-0 items-center gap-0.5">
+      <button type="button" onClick={() => move(i, i - 1)} disabled={i === 0} className="inline-flex size-8 items-center justify-center rounded-md text-slate hover:bg-[#f0eee9] disabled:opacity-30" aria-label="Move up">
+        <ArrowUpIcon className="size-4" />
+      </button>
+      <button type="button" onClick={() => move(i, i + 1)} disabled={i === items.length - 1} className="inline-flex size-8 items-center justify-center rounded-md text-slate hover:bg-[#f0eee9] disabled:opacity-30" aria-label="Move down">
+        <ArrowDownIcon className="size-4" />
+      </button>
+      <button type="button" onClick={() => remove(i)} className="inline-flex size-8 items-center justify-center rounded-md text-slate hover:bg-[#fef3f2] hover:text-[#b42318]" aria-label="Remove">
+        <Trash2Icon className="size-4" />
+      </button>
+    </span>
+  )
+
+  return (
+    <div>
+      <Label field={field} />
+      {single ? (
+        <ul className="space-y-2">
+          {items.map((item, i) => (
+            <li key={i} className="flex items-center gap-2">
+              <input
+                value={String(item[field.item[0].key] ?? "")}
+                onChange={(e) => update(i, { ...item, [field.item[0].key]: e.target.value })}
+                className={cn(inputClass, "h-10")}
+                aria-label={`${field.itemName} ${i + 1}`}
+              />
+              {controls(i)}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul className="space-y-2">
+          {items.map((item, i) => (
+            <li key={i} className={cn("rounded-lg border bg-white", open === i ? "border-teal/40 shadow-[0_2px_10px_-4px_rgba(0,16,27,0.12)]" : "border-ink/10")}>
+              <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
+                <button type="button" onClick={() => setOpen(open === i ? null : i)} className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 text-left" aria-expanded={open === i}>
+                  <ChevronDownIcon className={cn("size-4 shrink-0 text-slate transition-transform", open !== i && "-rotate-90")} aria-hidden />
+                  <span className="truncate text-[0.9375rem] font-medium text-ink">{itemTitle(field, item, i)}</span>
+                </button>
+                {controls(i)}
+              </div>
+              {open === i && (
+                <div className="space-y-5 border-t border-ink/10 px-4 py-5">
+                  {field.item.map((f) => (
+                    <FieldControl key={f.key} field={f} value={item[f.key]} onChange={(v) => update(i, { ...item, [f.key]: v })} />
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!items.length && <p className="rounded-lg border border-dashed border-ink/15 px-4 py-5 text-center text-sm text-slate">Nothing here yet.</p>}
+      {!full && (
+        <button type="button" onClick={add} className={cn(btn.base, btn.quiet, "mt-2 h-9")}>
+          <PlusIcon className="size-4" aria-hidden /> Add a {field.itemName}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// ---- One field, any type ---------------------------------------------------
+export function FieldControl({ field, value, onChange }: { field: Field; value: Value; onChange: OnChange }) {
+  switch (field.type) {
+    case "text":
+      return <TextField field={field} value={String(value ?? "")} onChange={onChange} />
+    case "slug":
+      return <SlugField field={field} value={String(value ?? "")} onChange={onChange} />
+    case "rich":
+      return <RichField field={field} value={(value as Rich) ?? ""} onChange={onChange} />
+    case "image":
+      return <ImageField field={field} value={value as ImageValue} onChange={onChange} />
+    case "select":
+      return <SelectField field={field} value={String(value ?? "")} onChange={onChange} />
+    case "toggle":
+      return <ToggleField field={field} value={Boolean(value)} onChange={onChange} />
+    case "colors":
+      return <ColorsField field={field} value={(value as string[]) ?? []} onChange={onChange} />
+    case "list":
+      return <ListField field={field} value={(value as Record<string, unknown>[]) ?? []} onChange={onChange} />
+    case "table":
+      return <TableField field={field} value={value as TableValue} onChange={onChange} />
+  }
+}

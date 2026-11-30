@@ -1,10 +1,13 @@
 import { base, towns } from "@/content/area"
 import { family, site } from "@/content/site"
-import { packages, packagesReady } from "@/content/packages"
+import { getSection } from "@/cms/content"
+import { richToText } from "@/cms/rich"
+import { getContact } from "@/cms/seo"
 
 // LocalBusiness structured data. Image and url join once the
 // production domain is set in site.url.
-export function JsonLd() {
+export async function JsonLd() {
+  const [contact, pkgs, seo] = await Promise.all([getContact(), getSection("home.packages"), getSection("settings.seo")])
   const absolute = (path: string) => (site.url ? new URL(path, site.url).toString() : undefined)
 
   const data = {
@@ -14,11 +17,11 @@ export function JsonLd() {
         "@type": "LocalBusiness",
         "@id": absolute("/#business"),
         name: site.name,
-        description:
-          "Specialty coffee catering and mobile espresso bar for weddings, offices, and events in Monmouth & Ocean County, NJ, with scratch-made food from Wake Coffee & Kitchen.",
+        description: seo.homeDescription,
         url: absolute("/"),
         image: absolute("/photos/wake-coffee-mobile-truck.webp"),
-        telephone: "+1-848-200-2132",
+        ...(contact.phoneSchema && { telephone: contact.phoneSchema }),
+        ...(contact.email && { email: contact.email }),
         address: {
           "@type": "PostalAddress",
           addressLocality: base.name,
@@ -31,16 +34,16 @@ export function JsonLd() {
           { "@type": "AdministrativeArea", name: "Ocean County, NJ" },
           ...towns.filter((t) => t.named).map((t) => ({ "@type": "City", name: `${t.name}, NJ` })),
         ],
-        sameAs: [site.instagram.url],
+        ...(contact.instagramUrl && { sameAs: [contact.instagramUrl] }),
         parentOrganization: { "@type": "Organization", name: family[0].name, url: family[0].url },
         // The five packages as named services. No prices until Adam fills them in.
-        ...(packagesReady && {
+        ...(pkgs.show && {
           hasOfferCatalog: {
             "@type": "OfferCatalog",
             name: "Mobile coffee packages",
-            itemListElement: packages.map((p) => ({
+            itemListElement: pkgs.packages.map((p) => ({
               "@type": "Offer",
-              itemOffered: { "@type": "Service", name: p.name, description: p.short },
+              itemOffered: { "@type": "Service", name: p.name, description: richToText(p.short) },
             })),
           },
         }),

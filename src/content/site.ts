@@ -1,5 +1,3 @@
-import { packagesReady } from "@/content/packages"
-
 // Every contact detail on the site lives here, so nothing from another client
 // can hide in a component. Empty strings stay hidden.
 // Sources: wakeck.com and wakeck.com/mobile-coffee-service (read 2026-10-28),
@@ -29,13 +27,15 @@ export const site = {
 }
 
 // Hrefs start with "/" so they work from /menu too. On the homepage they only scroll.
-// "Packages" shows once the client's package text is in (see packages.ts).
-export const nav = [
-  ...(packagesReady ? [{ label: "Packages", href: "/#packages" }] : []),
-  { label: "Menu", href: "/menu" },
-  { label: "Events", href: "/#events" },
-  { label: "Service area", href: "/#area" },
-]
+// "Packages" shows while the packages section is switched on in the editor.
+export function siteNav(showPackages: boolean) {
+  return [
+    ...(showPackages ? [{ label: "Packages", href: "/#packages" }] : []),
+    { label: "Menu", href: "/menu" },
+    { label: "Events", href: "/#events" },
+    { label: "Service area", href: "/#area" },
+  ]
+}
 
 // "One team, one standard, three ways to get it." from Adam's Wake design.
 // Shown under the hero (src/components/home/family.tsx).

@@ -1,20 +1,33 @@
-import "server-only"
-import fs from "node:fs"
-import path from "node:path"
+import library from "@/cms/library.json"
 
-const PHOTO_EXTS = ["jpg", "jpeg", "png", "webp", "avif"]
-const LOGO_EXTS = ["svg", "png", "webp"]
+// Photos come from two places:
+// - built-in files in public/photos, listed in src/cms/library.json by
+//   scripts/images/variants.mjs (never read from disk at runtime: on Vercel,
+//   public/ isn't there when a page re-renders after an edit);
+// - photos uploaded in the editor, referenced as "media:<id>" and served from
+//   the database by src/app/media/[file]/route.ts.
+// Both come back as one URL that src/lib/image-loader.ts turns into a width.
 
-// Photos and logos are dropped into /public by hand, under fixed names, in
-// whatever format the client sends. Returns the public URL, or null while the
-// file is still missing so the page can show a labelled placeholder.
-function find(base: string, exts: string[]) {
-  for (const ext of exts) {
-    const rel = `${base}.${ext}`
-    if (fs.existsSync(path.join(process.cwd(), "public", rel))) return `/${rel}`
-  }
-  return null
+export type LibraryFile = { name: string; file: string; width: number; height: number }
+
+export const builtInPhotos: LibraryFile[] = library.photos
+
+export const isUpload = (ref: string) => ref.startsWith("media:")
+
+export function findPhoto(ref: string): string | null {
+  if (!ref) return null
+  if (isUpload(ref)) return `/media/${ref.slice("media:".length)}.webp`
+  const photo = library.photos.find((p) => p.name === ref)
+  return photo ? `/photos/${photo.file}` : null
 }
 
-export const findPhoto = (name: string) => find(`photos/${name}`, PHOTO_EXTS)
-export const findBrand = (name: string) => find(`brand/${name}`, LOGO_EXTS)
+export function findBrand(name: string): string | null {
+  const file = library.brand.find((b) => b.name === name)
+  return file ? `/brand/${file.file}` : null
+}
+
+// A small preview URL for the editor (the 384px width).
+export function thumbnail(ref: string): string | null {
+  const src = findPhoto(ref)
+  return src ? src.replace(/\.(webp|png|jpe?g)$/i, ".w384.webp") : null
+}

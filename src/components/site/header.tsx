@@ -2,12 +2,16 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Logo } from "@/components/logo"
 import { MobileNav } from "@/components/site/mobile-nav"
-import { family, nav } from "@/content/site"
+import { getPaths, getSection } from "@/cms/content"
+import { siteNav } from "@/content/site"
+import { resolveHref } from "@/cms/paths"
 
-export function Header() {
+export async function Header() {
+  const [family, packages, paths] = await Promise.all([getSection("home.family"), getSection("home.packages"), getPaths()])
+  const nav = siteNav(packages.show).map((item) => ({ ...item, href: resolveHref(item.href, paths) }))
   // Mirrors the "Wake Mobile Café ↗" pill on Adam's Wake header, but scrolls
   // to the family block under the hero: the site links nowhere else.
-  const wake = { label: family[0].name, href: "/#family" }
+  const wake = { label: family.brands[0]?.name ?? "Wake Coffee & Kitchen", href: "/#family" }
 
   return (
     <header className="sticky top-0 z-40 border-b border-ink/10 bg-paper/90 backdrop-blur-md">
@@ -37,9 +41,9 @@ export function Header() {
             {wake.label}
           </Link>
           <Button asChild size="xl" className="h-10 px-4 sm:h-12 sm:px-6">
-            <Link href="/quote">Get a quote</Link>
+            <Link href={paths.quote}>Get a quote</Link>
           </Button>
-          <MobileNav items={nav} wake={wake} />
+          <MobileNav items={nav} wake={wake} quote={paths.quote} />
         </div>
       </div>
     </header>

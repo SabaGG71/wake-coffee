@@ -1,23 +1,25 @@
 import Link from "next/link"
 import { ServiceMap } from "@/components/home/service-map"
 import { counties } from "@/content/area"
-import { site } from "@/content/site"
+import { cms, cmsSection } from "@/cms/visual"
+import { getPaths, getSection } from "@/cms/content"
+import { RichText } from "@/cms/rich"
 
 // Split card with the map, after the "Find us" card in Adam's Wavy's design.
-export function Area() {
+export async function Area() {
+  const paths = await getPaths()
+  const area = await getSection("home.area")
   return (
-    <section id="area" className="shell py-20 lg:py-28">
+    <section id="area" {...cmsSection("home.area")} className="shell py-20 lg:py-28">
       <div className="grid overflow-hidden rounded-[1.75rem] border-2 border-ink bg-white hard-shadow lg:grid-cols-[1fr_1.15fr]">
         <div className="p-8 sm:p-12">
-          <p className="eyebrow">Where we serve</p>
-          <h2 className="display mt-4 text-[clamp(2.1rem,3.8vw,3.25rem)]">
-            Coffee catering across {site.region}.
-          </h2>
-          <p className="mt-5 text-[1.0625rem] leading-[1.7] text-slate">
-            Wake Mobile Café is based in {site.base}, right next to Belmar. We bring the Tap Truck or a cart to
-            weddings, offices, and events across both counties and all over New Jersey, and we’ll travel to
-            Philadelphia and New York City.
+          <p className="eyebrow" {...cms("home.area", "eyebrow")}>
+            {area.eyebrow}
           </p>
+          <h2 className="display mt-4 text-[clamp(2.1rem,3.8vw,3.25rem)]" {...cms("home.area", "title")}>
+            {area.title}
+          </h2>
+          <RichText value={area.body} edit="home.area:body" className="mt-5 space-y-4 text-[1.0625rem] leading-[1.7] text-slate" />
 
           <div className="mt-9 space-y-7">
             {counties.map((county) => (
@@ -39,8 +41,8 @@ export function Area() {
             ))}
           </div>
 
-          <Link href="/quote" className="mt-10 inline-block text-[1.0625rem] font-semibold text-teal-deep link-underline">
-            → Not on the list? Check your date
+          <Link href={paths.quote} className="mt-10 inline-block text-[1.0625rem] font-semibold text-teal-deep link-underline">
+            <span {...cms("home.area", "link")}>{area.link}</span>
           </Link>
         </div>
 

@@ -3,16 +3,16 @@ import { FlashQuotes } from "@/components/home/flash-quotes"
 import { cn } from "@/lib/utils"
 import { findBrand } from "@/lib/assets"
 import { site } from "@/content/site"
+import { cms, cmsSection } from "@/cms/visual"
+import { getSection } from "@/cms/content"
+import { getContact } from "@/cms/seo"
 
-// What one quote can cover. Same labels and colours as the package cards.
-// Lines come from Adam's packages document and wakeck.com.
-const onIt = [
-  { tag: "Espresso", tone: "bg-teal text-white", line: "Handcrafted drinks, made to order by trained Wake baristas." },
-  { tag: "Draft", tone: "bg-gold text-ink", line: "Signature draft lattes and cold brew, poured in seconds." },
-  { tag: "Food", tone: "bg-mint text-teal-deep", line: "Scratch-made breakfast and lunch from Wake Coffee & Kitchen." },
-]
-
-const strip = ["Check your date", "Tell us about the event", "Get your custom quote"]
+// Label colors for "What one quote covers", the same as the package cards.
+const tones: Record<string, string> = {
+  teal: "bg-teal text-white",
+  gold: "bg-gold text-ink",
+  mint: "bg-mint text-teal-deep",
+}
 
 // The Wake waves, drawn as a faint repeating line on the mint panel.
 const waves =
@@ -32,15 +32,15 @@ function Spark({ className }: { className?: string }) {
 }
 
 // Wavy's running strip, small, as the header of the form card.
-function Strip() {
+function Strip({ items }: { items: string[] }) {
   return (
     <div className="min-w-0 overflow-hidden border-b-2 border-ink bg-ink py-3 text-white" aria-hidden>
       <div className="flex w-max animate-[ticker_36s_linear_infinite] motion-reduce:animate-none">
         {[0, 1].map((copy) => (
           <ul key={copy} className="flex shrink-0 items-center">
-            {strip.map((item, i) => (
+            {items.map((item, i) => (
               <li
-                key={item}
+                key={`${item}-${i}`}
                 className="flex items-center gap-5 pr-5 text-[0.6875rem] font-semibold tracking-[0.16em] whitespace-nowrap uppercase"
               >
                 {item}
@@ -54,11 +54,13 @@ function Strip() {
   )
 }
 
-export function QuoteDesk() {
+export async function QuoteDesk() {
+  const [s, contact] = await Promise.all([getSection("quote.desk"), getContact()])
+  const strip = s.strip.map((line) => line.text).filter(Boolean)
   const mascot = findBrand("mascot")
 
   return (
-    <section id="quote" className="relative overflow-hidden">
+    <section id="quote" {...cmsSection("quote.desk")} className="relative overflow-hidden">
       {/* Mint panel behind the form on desktop: from the viewport edge to just left of the card. */}
       <div
         aria-hidden
@@ -69,12 +71,17 @@ export function QuoteDesk() {
       <div className="shell relative grid grid-cols-[minmax(0,1fr)] gap-x-16 gap-y-10 pt-8 pb-16 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_28rem] lg:grid-rows-[auto_1fr] lg:pt-14 lg:pb-20">
         {/* 1. Intro. On phones the form follows straight after it. */}
         <div className="lg:col-start-1 lg:row-start-1">
-          <p className="eyebrow">Get a quote</p>
+          <p className="eyebrow" {...cms("quote.desk", "eyebrow")}>
+            {s.eyebrow}
+          </p>
           <h1 className="display mt-5 text-[clamp(2.5rem,8vw,3.5rem)] text-ink lg:text-[64px]">
-            Get a custom coffee <span className="text-teal">catering quote.</span>
+            <span {...cms("quote.desk", "title")}>{s.title}</span>{" "}
+            <span className="text-teal" {...cms("quote.desk", "titleAccent")}>
+              {s.titleAccent}
+            </span>
           </h1>
-          <p className="mt-5 max-w-[34rem] text-lg leading-[1.7] text-slate">
-            Check your date and tell us about the event. We’ll come back with the right setup and a custom quote.
+          <p className="mt-5 max-w-[34rem] text-lg leading-[1.7] text-slate" {...cms("quote.desk", "body")}>
+            {s.body}
           </p>
         </div>
 
@@ -91,7 +98,7 @@ export function QuoteDesk() {
             />
           )}
           <div className="overflow-hidden rounded-[1.75rem] border-2 border-ink bg-white hard-shadow">
-            <Strip />
+            {strip.length > 0 && <Strip items={strip} />}
             <div className="p-3 sm:p-5">
               <FlashQuotes formId={site.flashQuotesFormId} />
             </div>
@@ -100,50 +107,58 @@ export function QuoteDesk() {
 
         {/* 3. What one quote covers, and the phone for people who'd rather call. */}
         <div className="lg:col-start-1 lg:row-start-2 lg:max-w-[38rem]">
-          <p className="text-xs font-semibold tracking-[0.14em] text-slate/75 uppercase">One team, one quote</p>
+          <p className="text-xs font-semibold tracking-[0.14em] text-slate/75 uppercase" {...cms("quote.desk", "coverLabel")}>
+            {s.coverLabel}
+          </p>
           <ul className="mt-3 border-t-2 border-ink">
-            {onIt.map((item) => (
-              <li key={item.tag} className="flex items-center gap-4 border-b border-ink/10 py-3.5">
+            {s.cover.map((item, i) => (
+              <li key={`${item.tag}-${i}`} className="flex items-center gap-4 border-b border-ink/10 py-3.5">
                 <span
                   className={cn(
                     "w-[5.5rem] shrink-0 rounded-full border-2 border-ink py-1 text-center text-[0.6875rem] font-bold tracking-[0.14em] uppercase",
-                    item.tone,
+                    tones[item.color] ?? tones.teal,
                   )}
                 >
-                  {item.tag}
+                  <span {...cms("quote.desk", `cover.${i}.tag`)}>{item.tag}</span>
                 </span>
-                <span className="text-[1.0625rem] leading-snug text-slate">{item.line}</span>
+                <span className="text-[1.0625rem] leading-snug text-slate" {...cms("quote.desk", `cover.${i}.line`)}>
+                  {item.line}
+                </span>
               </li>
             ))}
           </ul>
 
           <div className="mt-8 grid gap-6 rounded-[1.5rem] border-2 border-ink bg-white p-6 shadow-[6px_6px_0_0_var(--color-ink)] sm:grid-cols-[auto_1fr] sm:items-center sm:gap-10 sm:p-7">
             <div>
-              <p className="text-xs font-semibold tracking-[0.14em] text-slate/75 uppercase">Rather talk it through?</p>
+              <p className="text-xs font-semibold tracking-[0.14em] text-slate/75 uppercase" {...cms("quote.desk", "callLabel")}>
+                {s.callLabel}
+              </p>
               <a
-                href={site.phone.href}
+                href={contact.phoneHref}
                 className="mt-1.5 block font-heading text-[1.75rem] font-extrabold tracking-[-0.02em] whitespace-nowrap text-teal-deep transition-colors hover:text-teal"
               >
-                {site.phone.label}
+                {contact.phone}
               </a>
             </div>
             <dl className="grid gap-2 border-t border-ink/10 pt-4 text-[0.9375rem] sm:border-t-0 sm:border-l sm:pt-0 sm:pl-8">
               <div className="flex gap-2">
-                <dt className="text-slate/75">Based in</dt>
-                <dd className="font-semibold text-ink">{site.base}</dd>
+                <dt className="text-slate/75">{s.basedLabel}</dt>
+                <dd className="font-semibold text-ink">{contact.base}</dd>
               </div>
               <div className="flex gap-2">
-                <dt className="text-slate/75">Serving</dt>
+                <dt className="text-slate/75">{s.servingLabel}</dt>
                 <dd className="font-semibold text-ink">
-                  {site.region}
+                  {contact.region}
                   {"\u00a0· "}
-                  {site.reach}
+                  {contact.reach}
                 </dd>
               </div>
-              <div className="flex gap-2">
-                <dt className="text-slate/75">Instagram</dt>
-                <dd className="font-semibold text-ink">{site.instagram.label}</dd>
-              </div>
+              {contact.instagram && (
+                <div className="flex gap-2">
+                  <dt className="text-slate/75">{s.instagramLabel}</dt>
+                  <dd className="font-semibold text-ink">{contact.instagram}</dd>
+                </div>
+              )}
             </dl>
           </div>
         </div>

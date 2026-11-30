@@ -1,23 +1,29 @@
 import { FlashQuotes } from "@/components/home/flash-quotes"
 import { site } from "@/content/site"
+import { cms, cmsSection } from "@/cms/visual"
+import { getSection } from "@/cms/content"
+import { getContact } from "@/cms/seo"
 
-export function Quote() {
+export async function Quote() {
+  const [quote, contact] = await Promise.all([getSection("home.quote"), getContact()])
   const contacts = [
-    { label: "Call", value: site.phone.label, href: site.phone.href },
-    { label: "Email", value: site.email, href: `mailto:${site.email}` },
-    { label: "Based in", value: site.base },
+    { label: "Call", value: contact.phone, href: contact.phoneHref },
+    { label: "Email", value: contact.email, href: `mailto:${contact.email}` },
+    { label: "Based in", value: contact.base },
   ].filter((c) => c.value)
 
   return (
-    <section id="quote" className="shell pt-4 pb-24 lg:pb-32">
+    <section id="quote" {...cmsSection("home.quote")} className="shell pt-4 pb-24 lg:pb-32">
       <div className="grid overflow-hidden rounded-[1.75rem] border-2 border-ink bg-white hard-shadow lg:grid-cols-[1.25fr_1fr]">
         <div className="border-b-2 border-ink bg-mint p-8 sm:p-12 lg:border-r-2 lg:border-b-0">
-          <p className="eyebrow">Get a quote</p>
-          <h2 className="display mt-4 text-[clamp(2.25rem,4vw,3.25rem)]">
-            Bring the full Wake experience to your next event.
+          <p className="eyebrow" {...cms("home.quote", "eyebrow")}>
+            {quote.eyebrow}
+          </p>
+          <h2 className="display mt-4 text-[clamp(2.25rem,4vw,3.25rem)]" {...cms("home.quote", "title")}>
+            {quote.title}
           </h2>
-          <p className="mt-5 text-lg leading-[1.7] text-slate">
-            Check your date and tell us about the event. We’ll come back with the right setup and a custom quote.
+          <p className="mt-5 text-lg leading-[1.7] text-slate" {...cms("home.quote", "body")}>
+            {quote.body}
           </p>
 
           <dl className="mt-10 space-y-5 border-t border-ink/15 pt-8">

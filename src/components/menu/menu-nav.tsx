@@ -1,16 +1,18 @@
 "use client"
 
-import { Fragment, useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
-import { menuNav } from "@/content/menu"
 
-const ids = menuNav.flatMap((group) => group.items.map((item) => item.id))
+export type MenuNavGroup = { label: string; items: { id: string; label: string }[] }
+
 // Header (76px) plus this bar (about 68px), with a little room.
 const LINE = 180
 
 // Sticky section bar. Lights up the section you're reading and, on phones,
 // keeps that chip in view. Plain anchors, so it works without JavaScript.
-export function MenuNav() {
+// The chip names come from the section headings in the editor (menu page).
+export function MenuNav({ groups }: { groups: MenuNavGroup[] }) {
+  const ids = useMemo(() => groups.flatMap((group) => group.items.map((item) => item.id)), [groups])
   const [active, setActive] = useState(ids[0])
   const bar = useRef<HTMLDivElement>(null)
 
@@ -34,7 +36,7 @@ export function MenuNav() {
       window.removeEventListener("scroll", onScroll)
       cancelAnimationFrame(frame)
     }
-  }, [])
+  }, [ids])
 
   useEffect(() => {
     const box = bar.current
@@ -53,7 +55,7 @@ export function MenuNav() {
         ref={bar}
         className="shell relative flex items-center gap-2 overflow-x-auto py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {menuNav.map((group, g) => (
+        {groups.map((group, g) => (
           <Fragment key={group.label}>
             {g > 0 && <span aria-hidden className="mx-2 h-7 w-px shrink-0 bg-ink/15" />}
             <span className="shrink-0 pr-1 text-[0.6875rem] font-semibold tracking-[0.16em] text-slate/70 uppercase">

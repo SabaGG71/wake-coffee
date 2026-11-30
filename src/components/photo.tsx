@@ -13,13 +13,15 @@ type PhotoProps = {
   preload?: boolean
   tone?: "sand" | "tile"
   className?: string
+  // "section:path" for the editor's "Edit on the page" view (src/cms/visual.ts).
+  edit?: string
 }
 
-export function Photo({ name, alt, label, sizes, preload, tone = "sand", className }: PhotoProps) {
+export function Photo({ name, alt, label, sizes, preload, tone = "sand", className, edit }: PhotoProps) {
   const src = findPhoto(name)
 
   return (
-    <div className={cn("relative overflow-hidden", className)}>
+    <div className={cn("relative overflow-hidden", className)} data-cms={edit}>
       {src ? (
         <Image src={src} alt={alt} fill sizes={sizes} preload={preload} className="object-cover" />
       ) : (
