@@ -72,6 +72,8 @@ const NEW_PAGE = "new"
 // (the panel is open), so it never turns into the tablet layout meanwhile.
 const COMPUTER = 1280
 const PANEL_FITS = 900
+// How much smaller a computer's page is drawn to fit the room it has.
+const scaleOf = (room: HTMLElement) => (window.innerWidth < PANEL_FITS ? 1 : Math.min(1, room.clientWidth / COMPUTER))
 
 type Picking = { key: string; path: string } | { key: string; list: string }
 
@@ -319,14 +321,21 @@ export function VisualEditor({ rows: stored }: { rows: Rows }) {
   // Every change shows on the page right away.
   useEffect(() => {
     site.current?.draw()
-    const { id, always } = reveal.current ?? {}
-    reveal.current = null
-    if (id) site.current?.reveal(id, always)
   }, [rows])
+
+  // The panel opens with a new section and leaves the page less room. For a moment
+  // the page has the layout of a narrow screen, with everything somewhere else, so
+  // this waits until the page has its size.
+  useEffect(() => {
+    if (!reveal.current || scaleOf(desk.current!) !== scale) return
+    const { id, always } = reveal.current
+    reveal.current = null
+    site.current?.reveal(id, always)
+  }, [rows, scale])
 
   useEffect(() => {
     const element = desk.current!
-    const fit = () => setScale(window.innerWidth < PANEL_FITS ? 1 : Math.min(1, element.clientWidth / COMPUTER))
+    const fit = () => setScale(scaleOf(element))
     const observer = new ResizeObserver(fit)
     observer.observe(element)
     return () => observer.disconnect()

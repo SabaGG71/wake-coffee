@@ -232,6 +232,9 @@ test("a section from your own HTML and CSS stays in its place and runs no code",
   await library.getByRole("button", { name: "Custom code", exact: true }).click()
   await library.getByRole("button", { name: "HTML and CSS", exact: true }).click()
   await expect(frame.getByRole("heading", { name: "Your own section." })).toBeVisible()
+  // The page goes to the new section, with the panel open beside it.
+  const top = () => frame.locator("[data-own]").evaluate((own) => own.closest("section")!.getBoundingClientRect().top)
+  await expect.poll(async () => Math.abs((await top()) - 140)).toBeLessThan(20)
 
   const html = page.getByLabel("HTML")
   await html.fill(
