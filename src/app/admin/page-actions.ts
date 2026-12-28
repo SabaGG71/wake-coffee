@@ -3,14 +3,14 @@
 // Pages made in the editor: create or copy one, change its address and what
 // Google sees, publish it, take it down, delete it. Every action checks the
 // session, and every address is checked again here whatever the screen said.
-import { updateTag } from "next/cache"
 import { eq, sql } from "drizzle-orm"
 import type { ActionResult } from "@/app/admin/actions"
-import { CMS_TAG, readBuiltInSlugs, readPageRows, readPages, readSectionForEditing, rowsOfPage } from "@/cms/content"
+import { readBuiltInSlugs, readPageRows, readPages, readSectionForEditing, rowsOfPage } from "@/cms/content"
 import { headerKeyOf, isCustomPage } from "@/cms/layout"
 import { cleanFields } from "@/cms/normalize"
 import { PAGE_FIELDS, checkBeforePublish, toPageInfo, type PageInfo } from "@/cms/pages"
 import { pageSlugProblem, previousPageSlugs, slugify } from "@/cms/paths"
+import { refreshSite } from "@/cms/refresh"
 import { requireEditor } from "@/cms/session"
 import { buildPage, copyPage, isStarter } from "@/cms/starters"
 import type { CustomPage } from "@/cms/types"
@@ -32,7 +32,7 @@ async function addressProblem(slug: string, key: CustomPage | null) {
 
 async function savePageRow(key: CustomPage, data: Record<string, unknown>) {
   await requireDb().update(content).set({ data, updatedAt: sql`now()` }).where(eq(content.key, key))
-  updateTag(CMS_TAG)
+  refreshSite()
 }
 
 // A new page, always a draft. `from` is a ready layout, or the key of the page
@@ -58,7 +58,7 @@ export async function createPage(input: { from: string; name: string; slug: stri
     if (!made) return { ok: false, error: "The page to start from isn’t there anymore. Pick another one." }
 
     await requireDb().insert(content).values(made.rows)
-    updateTag(CMS_TAG)
+    refreshSite()
     return { ok: true, data: { page: made.page } }
   } catch (error) {
     return fail(error)
@@ -119,7 +119,7 @@ export async function deletePage(key: string): Promise<ActionResult<null>> {
   if (!isCustomPage(key)) return { ok: false, error: GONE }
   try {
     await requireDb().delete(content).where(rowsOfPage(key))
-    updateTag(CMS_TAG)
+    refreshSite()
     return { ok: true, data: null }
   } catch (error) {
     return fail(error)

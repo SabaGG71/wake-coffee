@@ -14,10 +14,10 @@ const env = {
 }
 
 export default defineConfig({
-  fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
-  // One browser at a time on a computer: a few at once can run it out of memory.
-  workers: process.env.CI ? 3 : 1,
+  // One at a time, like the one editor the site has. The tests share its cache,
+  // and a page opened in one while another saves can be a save behind.
+  workers: 1,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     ...devices["Desktop Chrome"],

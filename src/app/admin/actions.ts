@@ -2,12 +2,11 @@
 
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
-import { updateTag } from "next/cache"
 import { eq, sql } from "drizzle-orm"
 import { requireDb } from "@/db"
 import { content } from "@/db/schema"
 import { SESSION_COOKIE } from "@/cms/auth"
-import { CMS_TAG, readLayoutForEditing, readPages, readSectionForEditing } from "@/cms/content"
+import { readLayoutForEditing, readPages, readSectionForEditing } from "@/cms/content"
 import { isBlockType, startingValues } from "@/cms/blocks"
 import {
   isBlockKey,
@@ -23,6 +22,7 @@ import {
 } from "@/cms/layout"
 import { cleanColors, cleanFields } from "@/cms/normalize"
 import { DEFAULT_SLUGS, previousSlugs, slugProblem } from "@/cms/paths"
+import { refreshSite } from "@/cms/refresh"
 import { findSection } from "@/cms/sections"
 import { requireEditor } from "@/cms/session"
 import {
@@ -87,7 +87,7 @@ export async function saveSection(key: string, json: string): Promise<ActionResu
       .values({ key, data })
       .onConflictDoUpdate({ target: content.key, set: { data, updatedAt: sql`now()` } })
       .returning({ updatedAt: content.updatedAt })
-    updateTag(CMS_TAG)
+    refreshSite()
     return { ok: true, data: { updatedAt: row.updatedAt.toISOString() } }
   } catch (error) {
     return fail(error)
@@ -120,11 +120,11 @@ export async function resetSection(key: string): Promise<ActionResult<{ value: R
         .insert(content)
         .values({ key, data })
         .onConflictDoUpdate({ target: content.key, set: { data, updatedAt: sql`now()` } })
-      updateTag(CMS_TAG)
+      refreshSite()
       return { ok: true, data: { value: data } }
     }
     await requireDb().delete(content).where(eq(content.key, key))
-    updateTag(CMS_TAG)
+    refreshSite()
     return { ok: true, data: { value: def.defaults } }
   } catch (error) {
     return fail(error)
@@ -152,7 +152,7 @@ async function writeLayout(page: LayoutPage, items: unknown) {
     .insert(content)
     .values({ key: layoutKey(page), data: { items: clean } })
     .onConflictDoUpdate({ target: content.key, set: { data: { items: clean }, updatedAt: sql`now()` } })
-  updateTag(CMS_TAG)
+  refreshSite()
   return clean
 }
 
@@ -212,7 +212,7 @@ export async function deleteBlock(id: string): Promise<ActionResult<null>> {
       const { items } = await readLayoutForEditing(page)
       await writeLayout(page, items.filter((item) => item.id !== id))
     }
-    updateTag(CMS_TAG)
+    refreshSite()
     return { ok: true, data: null }
   } catch (error) {
     return fail(error)
@@ -261,7 +261,7 @@ export async function deletePhoto(id: string, force = false): Promise<ActionResu
     })
     if (usedIn.length && !force) return { ok: true, data: { usedIn } }
     await deleteUpload(id)
-    updateTag(CMS_TAG)
+    refreshSite()
     return { ok: true, data: { usedIn: [] } }
   } catch (error) {
     return fail(error)

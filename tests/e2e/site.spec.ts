@@ -1,4 +1,4 @@
-import { expect, makePage, publish, seo, sitemap, test } from "./editor"
+import { changeSettings, expect, makePage, publish, seo, sitemap, test, unique } from "./editor"
 
 // The site itself: what has to keep working whatever is added in the editor.
 
@@ -28,6 +28,38 @@ test("a link opens its page right after something was saved", async ({ page, vis
   await visitor.getByRole("link", { name: "Get my custom quote" }).first().click()
   await expect(visitor).toHaveURL(/\/quote$/)
   await expect(visitor.getByRole("heading", { level: 1 })).toContainText("coffee catering quote")
+})
+
+// A page that's put together while a save is under way has the old text, and the
+// server keeps it as if it were new. It must not stay (src/cms/refresh.ts).
+test("a page opened during a save doesn't stay on the old text", async ({ page, request }) => {
+  const made = await makePage(page, "Blank")
+  await publish(page, made)
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/settings"))
+  await changeSettings(page, made, () => page.getByRole("switch", { name: "Link to it in the footer" }).click())
+  const save = await sent
+  const headers = Object.fromEntries(Object.entries(await save.allHeaders()).filter(([name]) => !name.startsWith(":")))
+  const rename = (name: string) => page.request.post(save.url(), { headers, data: save.postData()!.replaceAll(made.name, name) })
+  const menuShows = async (name: string) => (await (await request.get("/menu")).text()).includes(name)
+
+  // Two saves close together, like "Edit on the page" with two sections
+  // changed, while visitors keep opening the menu. Again, until it's caught.
+  let last = ""
+  for (let round = 0, caught = false; round < 12 && !caught; round++) {
+    let saving = true
+    const visitors = [0, 15, 30].map(async (start) => {
+      await page.waitForTimeout(start)
+      while (saving) await menuShows(last)
+    })
+    await rename(unique("First save"))
+    await page.waitForTimeout(round * 10)
+    await rename((last = unique("Last save")))
+    saving = false
+    await Promise.all(visitors)
+    caught = !(await menuShows(last))
+  }
+
+  await expect.poll(() => menuShows(last), { timeout: 15_000 }).toBe(true)
 })
 
 test("nobody can use the editor without signing in", async ({ page, visitor, request, playwright, baseURL }) => {

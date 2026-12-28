@@ -24,7 +24,7 @@ import { PAGES, type CustomPage, type PageKey, type SectionDef } from "@/cms/typ
 import { DEFAULT_SLUGS, SLUG_PAGES, type PagePaths, type SlugPage } from "@/cms/paths"
 
 // Every page reads its text through this one cached query. Saving in the
-// editor calls updateTag(CMS_TAG), so the next visit gets the new text.
+// editor empties it (src/cms/refresh.ts), so the next visit gets the new text.
 export const CMS_TAG = "cms"
 
 type Stored = Record<string, Record<string, unknown>>

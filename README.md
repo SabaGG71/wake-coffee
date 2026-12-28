@@ -51,7 +51,7 @@ The client edits every text and photo on the site at `/admin` (one login), and c
 How it fits together:
 
 - `src/cms/sections.ts`: every editable section, its fields and its defaults (today's copy from `src/content`). To make something new editable, add a field there and read it in the component with `getSection("key")`.
-- `src/cms/content.ts`: one cached query for all content (`"use cache"`, tag `cms`). Saving calls `updateTag("cms")`, so the next visit shows the change. Only edited sections are stored; everything else falls back to the defaults, and the site still renders if the database is down or `DATABASE_URL` is missing.
+- `src/cms/content.ts`: one cached query for all content (`"use cache"`, tag `cms`). Every save ends with `refreshSite()` (`src/cms/refresh.ts`), so the next visit shows the change. Only edited sections are stored; everything else falls back to the defaults, and the site still renders if the database is down or `DATABASE_URL` is missing.
 - `src/cms/normalize.ts`: every save is cleaned on the server against the section's fields (links limited to http(s), mailto, tel and site paths).
 - `src/db/schema.ts`: Drizzle tables `wake_content`, `wake_media`, `wake_media_files` (Neon Postgres). `npx drizzle-kit push` only ever touches `wake_*` tables.
 - Uploaded photos are shrunk in the browser, turned upright and saved by sharp in the same six widths as the built-in photos, stored in the database and served from `/media/<id>.w640.webp` with a one-year cache (no Vercel image optimizer).
@@ -96,7 +96,7 @@ AUTH_SECRET=...                    # 32+ random characters; changing it signs ev
 - H1 and title: "Coffee catering in Monmouth & Ocean County, NJ".
 - Titles, descriptions and share photos are set in the editor: Site settings for the home, menu and quote pages, "Address and Google" for pages made there (`src/cms/seo.ts`).
 - Structured data (`src/cms/schema.ts`, `src/components/json-ld.tsx`): the home page describes the business (LocalBusiness with areaServed). A page made in the editor gets WebPage, BreadcrumbList, a Service tied to the business, and FAQPage when it shows questions and answers. It is written from the page's own text, so the client never sees JSON.
-- `src/app/sitemap.ts` and `src/app/robots.ts`: every published page is in the sitemap, except those set to stay out of Google. `/admin` is closed to crawlers.
+- `src/app/sitemap.ts` and `src/app/robots.ts`: every published page is in the sitemap, except those set to stay out of Google. `/admin` is closed to crawlers. Keep Next at 16.5 or newer: with 16.4, Vercel went on serving the old sitemap after a page was published.
 - Whole addresses (canonical links, sitemap, structured data) start with `siteUrl()` (`src/lib/site-url.ts`): `site.url` when it's set, otherwise the production domain Vercel gives the project. After connecting a domain, redeploy once.
 - FAQ removed from the home page at the client's request (Carrie, 2026-11-10). It lives in git history if it comes back. A "Questions and answers" section can be added to any page in the editor.
 - Package details stay in the HTML (native `<details>`), so search engines read them.
