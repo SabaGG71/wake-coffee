@@ -30,6 +30,27 @@ test("text typed on the page, and a section added there, are saved to the draft"
   await expect(page.getByRole("heading", { name: "Fresh coffee, on us." })).toBeVisible()
 })
 
+// The page in the frame loads again after every added section. On a slow
+// computer that takes a while, and people don't wait for it.
+test("on a slow computer the page wakes up, and text typed while it loads shows on it", async ({ page }) => {
+  const made = await makePage(page, "Blank")
+  const computer = await page.context().newCDPSession(page)
+  await computer.send("Emulation.setCPUThrottlingRate", { rate: 4 })
+
+  for (const line of ["Fresh coffee, on us.", "Good morning, team.", "Pull up a chair."]) {
+    await page.goto(`/admin/visual?page=/${made.key}`)
+    const frame = page.frameLocator('iframe[title="The site, ready to edit"]')
+    await expect(frame.locator('h1 [data-cms-kind="text"]').first()).toBeVisible()
+    await frame.locator("h1").hover()
+    await frame.getByRole("button", { name: "Add section" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: /Big statement/ }).click()
+    await page.getByLabel("Big line").fill(line)
+    await expect(frame.getByRole("heading", { name: line })).toBeVisible()
+    await page.getByRole("button", { name: "Save changes" }).click()
+    await expect(page.getByText("Saved. The page is still a draft.")).toBeVisible()
+  }
+})
+
 test("on a live page, a new section stays hidden until it's shown", async ({ page, visitor }) => {
   const made = await makePage(page, "Blank")
   await publish(page, made)

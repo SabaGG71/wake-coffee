@@ -18,6 +18,7 @@ import { fieldAt, getAt, parseMark, setAt } from "@/cms/visual"
 import { createBlock, deleteBlock, loadLayout, loadSection, saveLayout, saveSection } from "@/app/admin/actions"
 import { FieldControl, LinkOptions, emptyValue } from "@/components/admin/fields"
 import { PhotoPicker } from "@/components/admin/photo-picker"
+import { READY } from "@/components/admin/preview-ready"
 import { SectionTypes } from "@/components/admin/section-types"
 import { btn } from "@/components/admin/ui"
 
@@ -204,6 +205,10 @@ const EDITOR_CSS = `
 // `made` lists the pages made in the editor, drafts included.
 export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "status">[] }) {
   const frame = useRef<HTMLIFrameElement>(null)
+  // The page in the frame, from the moment React is done with it. Changing it
+  // any earlier makes React throw the change away, so everything that edits the
+  // page goes through this. What was typed meanwhile goes in when it's ready.
+  const readyDoc = useRef<Document | null>(null)
   const asked = useSearchParams().get("page")
   const tabs: Tab[] = [...BUILT_IN, ...made.map((p) => ({ path: `/${p.key}`, label: p.name, page: p.key, draft: p.status === "draft" }))]
   const [path, setPath] = useState(() => (tabs.some((p) => p.path === asked) ? asked! : "/"))
@@ -215,7 +220,7 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
   const [picker, setPicker] = useState<PickerState | null>(null)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null)
-  const [loadedAt, setLoadedAt] = useState(0)
+  const [loaded, setLoaded] = useState<{ doc: Document } | null>(null)
   // Each page's order of sections and which are hidden: the draft, and as saved.
   const [layouts, setLayouts] = useState<Layouts>({})
   const [layoutBase, setLayoutBase] = useState<Partial<Record<LayoutPage, string>>>({})
@@ -263,7 +268,7 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
     layoutsRef.current = { ...layoutsRef.current, [page]: next }
     setLayouts((l) => ({ ...l, [page]: next }))
     setNotice(null)
-    const doc = frame.current?.contentDocument
+    const doc = readyDoc.current
     if (doc && pageOfDoc(doc) === page) applyLayout(doc, next)
     refreshChip.current()
   }, [])
@@ -286,7 +291,7 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
 
   // Puts a section's draft into the page: text, rich text and photos.
   const syncDom = useCallback((key: string, value: Record<string, unknown>) => {
-    const doc = frame.current?.contentDocument
+    const doc = readyDoc.current
     const def = defFor(key, value)
     if (!doc || !def) return
     doc.querySelectorAll<HTMLElement>(`[data-cms^="${key}:"]`).forEach((el) => {
@@ -366,7 +371,7 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
 
   // "Add a photo" tiles and "remove" buttons on every photo list in the page.
   const decorate = useCallback(() => {
-    const doc = frame.current?.contentDocument
+    const doc = readyDoc.current
     if (!doc) return
     doc.querySelectorAll(".cms-add, .cms-add-holder, .cms-remove").forEach((n) => n.remove())
     doc.querySelectorAll<HTMLElement>("[data-cms-list]").forEach((container) => {
@@ -416,7 +421,7 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
 
   const insertPhoto = useCallback(
     (key: string, list: string, index: number, src: string) => {
-      const doc = frame.current?.contentDocument
+      const doc = readyDoc.current
       const container = doc?.querySelector<HTMLElement>(`[data-cms-list="${key}:${list}"]`)
       if (!doc || !container) return
       const units = [...container.children].filter(
@@ -463,7 +468,7 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
 
   const removePhoto = useCallback(
     (el: HTMLElement) => {
-      const doc = frame.current?.contentDocument
+      const doc = readyDoc.current
       const { key, path: p } = parseMark(el.dataset.cms!)
       const at = listOf(p)
       const container = el.closest<HTMLElement>("[data-cms-list]")
@@ -498,10 +503,23 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
     [decorate, updateList],
   )
 
+  // The page in the frame says when it's ready (preview-ready.tsx). On a slow
+  // computer that can be before this editor is listening, so it looks first.
+  useEffect(() => {
+    const onReady = () => {
+      const doc = frame.current?.contentDocument
+      if (doc?.documentElement.hasAttribute(READY)) setLoaded({ doc })
+    }
+    onReady()
+    window.addEventListener(READY, onReady)
+    return () => window.removeEventListener(READY, onReady)
+  }, [])
+
   // Wire up the page inside the frame each time it loads.
   useEffect(() => {
-    const doc = frame.current?.contentDocument
-    if (!loadedAt || !doc?.body) return
+    if (!loaded) return
+    const { doc } = loaded
+    readyDoc.current = doc
 
     const style = doc.createElement("style")
     style.textContent = EDITOR_CSS
@@ -573,20 +591,6 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
       bar.style.display = "none"
     }
 
-    // React hydrates the page in pieces, in document order. Changing a part it
-    // hasn't reached yet makes it throw that part away and draw it again,
-    // losing every mark and button added. So wait until every editable element
-    // and the end of the footer carry React's __reactFiber keys.
-    let cancelled = false
-    let ready = false
-    const owned = (el: Element | null | undefined) => Boolean(el && Object.keys(el).some((k) => k.startsWith("__reactFiber")))
-    const hydrated = () => {
-      const marks = [...doc.querySelectorAll("[data-cms-section], [data-layout-item], [data-cms]")]
-      if (!marks.length || !marks.every(owned)) return false
-      const footer = doc.querySelector("footer")
-      const inside = footer?.getElementsByTagName("*")
-      return !footer || owned(inside?.length ? inside[inside.length - 1] : footer)
-    }
     // Labels, buttons, drafts and the section order: everything the editor adds
     // to the page. Safe to run again.
     const prepare = () => {
@@ -613,38 +617,29 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
       if (page && layoutsRef.current[page]) applyLayout(doc, layoutsRef.current[page]!)
       else markHidden(doc)
     }
-    const start = () => {
-      if (cancelled) return
-      ready = true
-      doc.body.appendChild(chip)
-      doc.body.appendChild(bar)
-      prepare()
-      const page = pageOfDoc(doc)
-      if (page && !layoutsRef.current[page]) {
-        loadLayout(page).then((result) => {
-          if (!result.ok || layoutsRef.current[page]) return
-          layoutsRef.current = { ...layoutsRef.current, [page]: result.data.items }
-          setLayouts((l) => (l[page] ? l : { ...l, [page]: result.data.items }))
-          setLayoutBase((b) => (b[page] ? b : { ...b, [page]: JSON.stringify(result.data.items) }))
-        })
-      }
-      // A section just added: bring it into view.
-      const target = scrollTo.current && doc.querySelector(`[data-layout-item="${scrollTo.current}"] > :not(.cms-hidden-bar)`)
-      scrollTo.current = null
-      if (target) doc.defaultView?.scrollBy({ top: target.getBoundingClientRect().top - 140, behavior: "instant" })
+    doc.body.appendChild(chip)
+    doc.body.appendChild(bar)
+    prepare()
+    const page = pageOfDoc(doc)
+    if (page && !layoutsRef.current[page]) {
+      loadLayout(page).then((result) => {
+        if (!result.ok || layoutsRef.current[page]) return
+        layoutsRef.current = { ...layoutsRef.current, [page]: result.data.items }
+        setLayouts((l) => (l[page] ? l : { ...l, [page]: result.data.items }))
+        setLayoutBase((b) => (b[page] ? b : { ...b, [page]: JSON.stringify(result.data.items) }))
+        // A section already pointed at gets its move, hide and add buttons.
+        refreshChip.current()
+      })
     }
-    let tries = 0
-    const wait = () => {
-      if (cancelled) return
-      if (hydrated() || tries++ > 200) start()
-      else setTimeout(wait, 50)
-    }
-    wait()
+    // A section just added: bring it into view.
+    const target = scrollTo.current && doc.querySelector(`[data-layout-item="${scrollTo.current}"] > :not(.cms-hidden-bar)`)
+    scrollTo.current = null
+    if (target) doc.defaultView?.scrollBy({ top: target.getBoundingClientRect().top - 140, behavior: "instant" })
 
     // If React draws part of the page again anyway (it replaces the elements,
     // dropping what the editor added), put the editor's things back.
     const heal = () => {
-      if (cancelled || !ready || !doc.defaultView) return
+      if (!doc.defaultView) return
       if (!style.isConnected) doc.head.appendChild(style)
       if (!chip.isConnected) doc.body.appendChild(chip)
       if (!bar.isConnected) doc.body.appendChild(bar)
@@ -696,7 +691,6 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
       chip.style.left = `${Math.max(8, r.left + 8)}px`
     }
     const onOver = (e: MouseEvent) => {
-      if (!ready) return
       const section = (e.target as Element).closest<HTMLElement>("[data-cms-section]")
       if (section === hovered || (e.target as Element).closest(".cms-chip")) return
       hovered?.classList.remove("cms-hover")
@@ -762,10 +756,6 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
 
     const onClick = (e: MouseEvent) => {
       const target = e.target as Element
-      if (!ready) {
-        if (target.closest("a, button")) e.preventDefault()
-        return
-      }
       // The section toolbar and the "Show it" bars.
       const act = target.closest<HTMLElement>(".cms-chip [data-act], .cms-hidden-bar [data-act]")
       if (act || target.closest(".cms-chip")) {
@@ -840,12 +830,12 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
       doc.removeEventListener("mousedown", onDown, true)
       clearInterval(healer)
       bar.remove()
-      cancelled = true
+      readyDoc.current = null
       style.remove()
       chip.remove()
       refreshChip.current = () => {}
     }
-  }, [loadedAt, ensure, setField, syncDom, decorate, removePhoto, updateColor, defOf, changeLayout, setItemHidden])
+  }, [loaded, ensure, setField, syncDom, decorate, removePhoto, updateColor, defOf, changeLayout, setItemHidden])
 
   // Leaving with unsaved changes asks first.
   useEffect(() => {
@@ -1086,7 +1076,6 @@ export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "
             key={path}
             src={previewOf(path)}
             title="The site, ready to edit"
-            onLoad={() => setLoadedAt(Date.now())}
             className={cn(
               "h-full bg-white transition-[width] duration-300",
               device === "phone" ? "w-[390px] rounded-[1.75rem] border-[10px] border-ink shadow-2xl" : "w-full sm:rounded-lg sm:shadow-sm",

@@ -4,6 +4,7 @@ import type { Metadata } from "next"
 import { getCustomPage } from "@/cms/content"
 import { isCustomPage } from "@/cms/layout"
 import { requireEditor } from "@/cms/session"
+import { PreviewReady } from "@/components/admin/preview-ready"
 import { SiteFrame } from "@/components/site/site-frame"
 import { CustomBody, HomeBody, MenuBody, QuoteBody } from "@/components/page-bodies"
 
@@ -27,7 +28,12 @@ async function Preview({ params }: { params: Promise<{ page?: string[] }> }) {
   const { page } = await params
   const body = await bodyOf((page ?? []).join("/"))
   if (!body) notFound()
-  return <SiteFrame>{body}</SiteFrame>
+  return (
+    <>
+      <SiteFrame>{body}</SiteFrame>
+      <PreviewReady />
+    </>
+  )
 }
 
 export default function PreviewPage({ params }: { params: Promise<{ page?: string[] }> }) {
