@@ -3,8 +3,12 @@ import { COPIED, PAGE_HEADER, hasSample, isBlockType, templateOf } from "@/cms/b
 import { layoutOf, normalizeLayout } from "@/cms/layout"
 import { cleanFields } from "@/cms/normalize"
 import { DESCRIPTION_MAX, checkBeforePublish, pageDescription, toPageInfo } from "@/cms/pages"
+import { siteOf, type Rows } from "@/cms/rows"
 import { pageSchema, schemaJson } from "@/cms/schema"
 import { STARTERS, buildPage, copyPage, isStarter } from "@/cms/starters"
+import { JsonLd } from "@/components/json-ld"
+import { MenuJsonLd } from "@/components/menu/menu-json-ld"
+import { siteNav } from "@/content/site"
 import { findPhoto } from "@/lib/assets"
 
 const input = { name: "Office coffee", slug: "office-coffee" }
@@ -38,6 +42,27 @@ for (const starter of Object.keys(STARTERS).filter(isStarter)) {
     expect(hasSample(top)).toBe(true)
   })
 }
+
+test("a hidden section takes its links and its details for Google along", () => {
+  const links = (rows: Rows) => siteNav(siteOf(rows).home).map((item) => item.label)
+  const google = (part: typeof JsonLd, rows: Rows) => schemaJson(part({ rows }).props.data)
+  const hide = (page: string, ...ids: string[]) => ({ [`layout.${page}`]: { items: ids.map((id) => ({ id, hidden: true })) } })
+
+  expect(links({})).toEqual(["Packages", "Menu", "Events", "Service area"])
+  expect(links(hide("home", "home.events", "home.area"))).toEqual(["Packages", "Menu"])
+  // Hidden on the page, or switched off in the section itself.
+  for (const rows of [hide("home", "home.packages"), { "home.packages": { show: false } }]) {
+    expect(links(rows)).toEqual(["Menu", "Events", "Service area"])
+    expect(google(JsonLd, rows)).not.toContain("OfferCatalog")
+  }
+  expect(google(JsonLd, {})).toContain("OfferCatalog")
+
+  const drinks = { "menu.tea": { drinks: [{ name: "Hidden tea" }] }, "menu.seasonal": { drinks: [{ name: "Winter latte" }] } }
+  expect(google(MenuJsonLd, drinks)).toMatch(/Hidden tea[^]*Winter latte/)
+  // The teas are part of "Classics and tea".
+  expect(google(MenuJsonLd, { ...drinks, ...hide("menu", "menu.classics") })).not.toContain("Hidden tea")
+  expect(google(MenuJsonLd, { ...drinks, ...hide("menu", "menu.classics") })).toContain("Winter latte")
+})
 
 test("a copy shares nothing with the first page but its content", () => {
   const { page, rows } = buildPage("service", input, "")

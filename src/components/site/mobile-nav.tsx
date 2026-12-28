@@ -7,7 +7,7 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/com
 
 type Item = { label: string; href: string }
 
-export function MobileNav({ items, wake, quote }: { items: Item[]; wake: Item; quote: string }) {
+export function MobileNav({ items, wake, quote }: { items: Item[]; wake: Item | null; quote: string }) {
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -34,11 +34,13 @@ export function MobileNav({ items, wake, quote }: { items: Item[]; wake: Item; q
             <Link href={quote}>Get a quote</Link>
           </Button>
         </SheetClose>
-        <SheetClose asChild>
-          <Link href={wake.href} className="mt-2 self-start text-[15px] font-semibold text-teal-deep link-underline">
-            {wake.label}
-          </Link>
-        </SheetClose>
+        {wake && (
+          <SheetClose asChild>
+            <Link href={wake.href} className="mt-2 self-start text-[15px] font-semibold text-teal-deep link-underline">
+              {wake.label}
+            </Link>
+          </SheetClose>
+        )}
       </SheetContent>
     </Sheet>
   )

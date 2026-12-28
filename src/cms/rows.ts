@@ -70,12 +70,15 @@ export const blockIdsOf = (rows: Rows, page: LayoutPage) =>
 // A page's sections in order, hidden ones included.
 export const itemsOf = (rows: Rows, page: LayoutPage): LayoutItem[] => normalizeLayout(page, rows[layoutKey(page)]?.items, blockIdsOf(rows, page))
 
+// The ones a visitor sees.
+export const shownOn = (rows: Rows, page: LayoutPage): string[] => itemsOf(rows, page).flatMap(({ id, hidden }) => (hidden ? [] : [id]))
+
 // What every section can use besides its own fields.
 export type Site = {
   paths: PagePaths
   contact: Contact
-  // The packages section is switched on.
-  packages: boolean
+  // The sections of the home page a link can go to.
+  home: string[]
   // The page as the editor shows it: a picture of the quote form instead of the
   // real one, which counts everyone who sees it.
   editing?: boolean
@@ -86,7 +89,7 @@ export type Site = {
 export const siteOf = (rows: Rows, extra?: Pick<Site, "editing" | "still">): Site => ({
   paths: pathsOf(rows),
   contact: toContact(sectionOf(rows, "settings.contact")),
-  packages: sectionOf(rows, "home.packages").show,
+  home: shownOn(rows, "home").filter((id) => id !== "home.packages" || sectionOf(rows, "home.packages").show),
   ...extra,
 })
 

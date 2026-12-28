@@ -394,7 +394,7 @@ export function Hero({ k, s, site }: SectionProps<SectionData<"home.hero">>) {
       home
       buttons={[
         { field: "primaryCta", label: s.primaryCta, href: formOnTop(s) ? FORM_LINK : site.paths.quote },
-        site.packages
+        site.home.includes("home.packages")
           ? { field: "secondaryCta", label: s.secondaryCta, href: "#packages", look: "line" }
           : { field: "", label: "See the menu", href: site.paths.menu, look: "line" },
       ]}

@@ -6,11 +6,11 @@ import { siteNav } from "@/content/site"
 import { resolveHref } from "@/cms/paths"
 import { sectionOf, type Rows, type Site } from "@/cms/rows"
 
-export function Header({ rows, site: { paths, packages } }: { rows: Rows; site: Site }) {
-  const nav = siteNav(packages).map((item) => ({ ...item, href: resolveHref(item.href, paths) }))
+export function Header({ rows, site: { paths, home } }: { rows: Rows; site: Site }) {
+  const nav = siteNav(home).map((item) => ({ ...item, href: resolveHref(item.href, paths) }))
   // Mirrors the "Wake Mobile Café ↗" pill on Adam's Wake header, but scrolls
   // to the family block under the hero: the site links nowhere else.
-  const wake = { label: sectionOf(rows, "home.family").brands[0]?.name ?? "Wake Coffee & Kitchen", href: "/#family" }
+  const wake = home.includes("home.family") ? { label: sectionOf(rows, "home.family").brands[0]?.name ?? "Wake Coffee & Kitchen", href: "/#family" } : null
 
   return (
     <header className="sticky top-0 z-40 border-b border-ink/10 bg-paper/90 backdrop-blur-md">
@@ -33,12 +33,14 @@ export function Header({ rows, site: { paths, packages } }: { rows: Rows; site: 
 
         {/* The two buttons sit together, set well apart from the nav links. */}
         <div className="flex items-center gap-2.5 lg:ml-2 xl:ml-4">
-          <Link
-            href={wake.href}
-            className="hidden h-12 items-center rounded-xl border border-teal px-4 text-[15px] font-semibold text-teal-deep transition-colors hover:bg-mint xl:inline-flex"
-          >
-            {wake.label}
-          </Link>
+          {wake && (
+            <Link
+              href={wake.href}
+              className="hidden h-12 items-center rounded-xl border border-teal px-4 text-[15px] font-semibold text-teal-deep transition-colors hover:bg-mint xl:inline-flex"
+            >
+              {wake.label}
+            </Link>
+          )}
           <Button asChild size="xl" className="h-10 px-4 sm:h-12 sm:px-6">
             <Link href={paths.quote}>Get a quote</Link>
           </Button>

@@ -5,9 +5,9 @@ import { siteNav } from "@/content/site"
 import { resolveHref } from "@/cms/paths"
 import { publishedPagesOf, sectionOf, type Rows, type Site } from "@/cms/rows"
 
-export function Footer({ rows, site: { paths, contact, packages } }: { rows: Rows; site: Site }) {
+export function Footer({ rows, site: { paths, contact, home } }: { rows: Rows; site: Site }) {
   const footer = sectionOf(rows, "settings.footer")
-  const nav = siteNav(packages).map((item) => ({ ...item, href: resolveHref(item.href, paths) }))
+  const nav = siteNav(home).map((item) => ({ ...item, href: resolveHref(item.href, paths) }))
   // Pages made in the editor with "Link to it in the footer" on.
   const made = publishedPagesOf(rows).filter((page) => page.footer).map((page) => ({ label: page.name, href: `/${page.slug}` }))
   return (

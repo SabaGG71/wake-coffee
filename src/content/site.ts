@@ -27,14 +27,14 @@ export const site = {
 }
 
 // Hrefs start with "/" so they work from /menu too. On the homepage they only scroll.
-// "Packages" shows while the packages section is switched on in the editor.
-export function siteNav(showPackages: boolean) {
+// `home`: the sections that show there (src/cms/rows.ts). A hidden one has no link.
+export function siteNav(home: string[]) {
   return [
-    ...(showPackages ? [{ label: "Packages", href: "/#packages" }] : []),
+    { label: "Packages", href: "/#packages" },
     { label: "Menu", href: "/menu" },
     { label: "Events", href: "/#events" },
     { label: "Service area", href: "/#area" },
-  ]
+  ].filter(({ href }) => !href.startsWith("/#") || home.includes(href.replace("/#", "home.")))
 }
 
 // "One team, one standard, three ways to get it." from Adam's Wake design.

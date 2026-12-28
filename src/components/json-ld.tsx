@@ -14,7 +14,7 @@ export function SchemaScript({ data }: { data: SchemaNode }) {
 
 // The home page: LocalBusiness structured data.
 export function JsonLd({ rows }: { rows: Rows }) {
-  const { contact } = siteOf(rows)
+  const { contact, home } = siteOf(rows)
   const pkgs = sectionOf(rows, "home.packages")
   const seo = sectionOf(rows, "settings.seo")
 
@@ -36,7 +36,7 @@ export function JsonLd({ rows }: { rows: Rows }) {
         ...(contact.instagramUrl && { sameAs: [contact.instagramUrl] }),
         parentOrganization: { "@type": "Organization", name: family[0].name, url: family[0].url },
         // The five packages as named services. No prices until Adam fills them in.
-        ...(pkgs.show && {
+        ...(home.includes("home.packages") && {
           hasOfferCatalog: {
             "@type": "OfferCatalog",
             name: "Mobile coffee packages",
