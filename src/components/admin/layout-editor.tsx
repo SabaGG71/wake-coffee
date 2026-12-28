@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMemo, useState, useTransition } from "react"
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, CopyPlusIcon, EyeIcon, EyeOffIcon, LockIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, CodeXmlIcon, CopyPlusIcon, EyeIcon, EyeOffIcon, LockIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { canCopy } from "@/cms/draft"
 import { isCustomPage, layoutKey, type LayoutItem, type LayoutPage } from "@/cms/layout"
@@ -19,6 +19,8 @@ export type LayoutRow = {
   title: string
   description: string
   thumb: string | null
+  // Made from pasted HTML and CSS: an icon where the others have their photo.
+  code?: boolean
   edited: string | null
   // Still shows example text from the template.
   sample?: boolean
@@ -138,7 +140,9 @@ export function LayoutEditor({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={row.thumb} alt="" className={cn("hidden size-12 shrink-0 rounded-lg object-cover sm:block", item?.hidden && "opacity-50")} />
       ) : (
-        <span className="hidden size-12 shrink-0 rounded-lg bg-[#f0eee9] sm:block" aria-hidden />
+        <span className="hidden size-12 shrink-0 items-center justify-center rounded-lg bg-[#f0eee9] text-slate sm:flex" aria-hidden>
+          {row.code && <CodeXmlIcon className="size-5" />}
+        </span>
       )}
       <div className="min-w-0 flex-1">
         <Link href={`/admin/edit/${row.parts?.[0]?.id ?? row.id}`} className="group flex flex-wrap items-center gap-x-2.5 gap-y-1">

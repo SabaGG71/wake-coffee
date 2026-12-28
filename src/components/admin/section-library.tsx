@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useRef, useState } from "react"
-import { LoaderCircleIcon } from "lucide-react"
+import { CodeXmlIcon, LoaderCircleIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { defFor } from "@/cms/blocks"
 import { valueOf } from "@/cms/draft"
@@ -65,6 +65,16 @@ function Tile({ label, picked, disabled, onPick, children }: { label: string; pi
 
 const TOP = "top"
 
+// Custom code isn't a ready section like the rest, so an icon sets it apart.
+function KindName({ kind }: { kind: { key: string; label: string } }) {
+  return (
+    <>
+      {kind.key === "code" && <CodeXmlIcon className="size-4 shrink-0" aria-hidden />}
+      {kind.label}
+    </>
+  )
+}
+
 function Groups({ busy, rows, page, onPick, onTop }: Omit<Props, "open" | "line" | "onClose">) {
   const groups = useMemo(() => presetsFor(rows, page), [rows, page])
   const site = useMemo(() => siteOf(rows, { still: true }), [rows])
@@ -92,19 +102,19 @@ function Groups({ busy, rows, page, onPick, onTop }: Omit<Props, "open" | "line"
             aria-current={current === group.key || undefined}
             onClick={() => list.current!.querySelector(`[data-group="${group.key}"]`)!.scrollIntoView()}
             className={cn(
-              "shrink-0 rounded-lg px-2.5 py-1.5 text-left text-sm font-medium whitespace-nowrap transition-colors sm:px-3 sm:py-2",
+              "flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm font-medium whitespace-nowrap transition-colors sm:px-3 sm:py-2",
               current === group.key ? "bg-mint text-teal-deep" : "text-slate hover:bg-[#f0eee9] hover:text-ink",
             )}
           >
-            {group.label}
+            <KindName kind={group} />
           </button>
         ))}
       </nav>
       <div ref={list} onScroll={onScroll} className="min-h-0 space-y-10 overflow-y-auto overscroll-contain bg-[#f0eee9] px-5 pt-1 pb-8">
         {groups.map((group) => (
           <section key={group.key} aria-label={group.label}>
-            <h3 data-group={group.key} className="pt-5 pb-3 font-heading text-[0.9375rem] font-semibold text-ink">
-              {group.label}
+            <h3 data-group={group.key} className="flex items-center gap-2 pt-5 pb-3 font-heading text-[0.9375rem] font-semibold text-ink">
+              <KindName kind={group} />
             </h3>
             <div className="grid gap-x-5 gap-y-6 sm:grid-cols-2">
               {group.presets.map((preset) => (

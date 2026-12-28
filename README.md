@@ -45,7 +45,7 @@ GitHub runs all three on every push (`.github/workflows/checks.yml`). When a tes
 The client edits every text, photo and design on the site at `/admin` (one login), and can add sections and pages:
 
 - **Edit on the page** (`/admin/visual`): the page in a frame (`/admin/preview`), with the hidden sections in it, marked. Click text and type, click a photo to swap it, click a section's empty space for its content and design in a side panel. Pointing at a section shows its toolbar: edit, move up or down, duplicate, hide or show, delete, add a section below. Every change shows at once, Undo and Redo step through them, and one Save puts them all on the site.
-- **Add a section**: more than fifty ready sections as pictures of the real thing, plus the designs for the top of the page. "Your own code" makes one from pasted HTML and CSS.
+- **Add a section**: more than fifty ready sections as pictures of the real thing, plus the designs for the top of the page. "Custom code" makes one from pasted HTML and CSS.
 - **New pages** (`/admin/pages/new`): the client makes a page from a ready layout or copies any page, fills it in as a draft and publishes it. A page is copied or deleted from its card on the Overview too. See "Pages made in the editor" below.
 - **Forms** (`/admin/pages/home` and so on): each page's sections in order, with arrows to move them, Hide/Show, Duplicate, and "Add a section". Every part opens as a form with rich text (Tiptap: bold, italic, links, lists, colors), a photo picker, lists that can be added to and reordered, and the package comparison table.
 

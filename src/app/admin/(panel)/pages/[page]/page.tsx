@@ -132,6 +132,7 @@ async function PageSections({ params }: Props) {
         title: name ?? type.label,
         description: name ? type.label : type.description,
         thumb: firstPhoto(type.fields, block.data),
+        code: block.type === "code",
         edited: changed(id),
         sample: hasSample(stored[id]),
         block: true,

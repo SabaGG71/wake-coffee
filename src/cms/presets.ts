@@ -149,7 +149,7 @@ export function presetsFor(rows: Rows, page: LayoutPage): PresetGroup[] {
         make("cta", "Ask for a quote, with a photo", { design: "photo", photo: both, boxColor: "gold" }),
       ],
     },
-    { key: "code", label: "Your own code", presets: [make("code", "HTML and CSS")] },
+    { key: "code", label: "Custom code", presets: [make("code", "HTML and CSS")] },
     {
       key: "site",
       label: "From your site",

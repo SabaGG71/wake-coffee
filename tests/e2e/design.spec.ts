@@ -228,7 +228,9 @@ test("a section from your own HTML and CSS stays in its place and runs no code",
   await publish(page, made)
   const frame = await openOnPage(page, made)
   await frame.getByRole("button", { name: "Add a section" }).click()
-  await page.getByRole("dialog").getByRole("button", { name: "HTML and CSS", exact: true }).click()
+  const library = page.getByRole("dialog")
+  await library.getByRole("button", { name: "Custom code", exact: true }).click()
+  await library.getByRole("button", { name: "HTML and CSS", exact: true }).click()
   await expect(frame.getByRole("heading", { name: "Your own section." })).toBeVisible()
 
   const html = page.getByLabel("HTML")

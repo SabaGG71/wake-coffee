@@ -285,7 +285,7 @@ export const BLOCK_TYPES = {
     },
   }),
   code: blockType({
-    label: "Your own code",
+    label: "Custom code",
     description: "A section from your own HTML and CSS.",
     fields: [
       f.text("title", "Name", "Only you see it, in the list of sections."),
