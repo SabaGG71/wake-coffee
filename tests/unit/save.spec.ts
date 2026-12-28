@@ -114,6 +114,12 @@ test("two tabs don't put each other's text back", () => {
   a.save()
   store({ "home.packages": edited(opened, { ...opened, title: "Pick yours" }) })
   expect(text("home.packages")).toMatchObject({ title: "Pick yours", show: false })
+
+  // "Reset to original" in one tab isn't undone by the other.
+  database.rows = withChanges(database.rows, { "home.packages": null })
+  b.type("home.packages", "title", "Our three carts")
+  b.save()
+  expect(now()).toEqual({ title: "Our three carts", price: "" })
 })
 
 test("an order saved in one tab keeps what was added, hidden or shown in another", () => {

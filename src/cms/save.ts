@@ -64,7 +64,9 @@ export function cleanChanges(stored: Rows, input: unknown): Changes {
   for (const [key, row] of Object.entries(input as Record<string, unknown>)) {
     if (row !== null && (typeof row !== "object" || Array.isArray(row))) throw new Error("Nothing to save.")
     if (key.startsWith(LAYOUT)) layouts.push([key, (row ?? {}) as Row])
-    else if (row) changes[key] = cleanRow(stored, key, onTop(stored[key], row as Row))
+    // Without a row a built-in section says what it comes with. An added one was
+    // deleted meanwhile, and comes back whole.
+    else if (row) changes[key] = cleanRow(stored, key, onTop(stored[key] ?? (isBlockKey(key) ? undefined : {}), row as Row))
     // Built-in sections can be hidden, and a page goes from its own screen.
     else if (isBlockKey(key)) changes[key] = null
     else throw new Error("Only added sections can be deleted. Built-in ones can be hidden.")
