@@ -1,4 +1,4 @@
-import { expect, makePage, seo, sitemap, test } from "./editor"
+import { expect, makePage, publish, seo, sitemap, test } from "./editor"
 
 // The site itself: what has to keep working whatever is added in the editor.
 
@@ -18,6 +18,16 @@ test("home, menu and quote open with their own title and one main heading", asyn
   expect(await sitemap(request)).toEqual(expect.arrayContaining(["/", "/menu", "/quote"]))
   expect(await (await request.get("/robots.txt")).text()).toContain("Disallow: /admin")
   expect((await request.get("/opengraph-image.jpg")).headers()["content-type"]).toBe("image/jpeg")
+})
+
+// A save empties the site's cache. The first click after it once got half a
+// page and "This page couldn't load" (a bug in Next 16.4, fixed in 16.5).
+test("a link opens its page right after something was saved", async ({ page, visitor }) => {
+  await visitor.goto("/")
+  await publish(page, await makePage(page, "Blank"))
+  await visitor.getByRole("link", { name: "Get my custom quote" }).first().click()
+  await expect(visitor).toHaveURL(/\/quote$/)
+  await expect(visitor.getByRole("heading", { level: 1 })).toContainText("coffee catering quote")
 })
 
 test("nobody can use the editor without signing in", async ({ page, visitor, request, playwright, baseURL }) => {
