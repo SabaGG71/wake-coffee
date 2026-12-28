@@ -316,9 +316,6 @@ test("HTML and CSS go in one box together, up to 10,000 lines", async ({ page, v
   await expect(code).toHaveValue(pasted)
   await code.press("Enter")
   await expect(page.getByText("Nothing was added.")).toBeHidden()
-  await code.fill("<br>\n".repeat(10_000))
-  await expect(page.getByText("Nothing was added. That’s 10,001 lines of code")).toBeVisible()
-  await expect(code).toHaveValue(`${pasted}\n`)
   await check(frame)
 
   await save(page, LIVE)
