@@ -291,12 +291,12 @@ test("HTML and CSS go in one box together, up to 10,000 lines", async ({ page, v
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
 
   // Pasted over the example: the CSS is the design, not words on the page.
-  const paste = (text: string) =>
-    code.evaluate((box, text) => {
-      const clipboardData = new DataTransfer()
-      clipboardData.setData("text/plain", text)
-      box.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
-    }, text)
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  const paste = async (text: string) => {
+    await code.focus()
+    await page.evaluate((text) => navigator.clipboard.writeText(text), text)
+    await page.keyboard.press("ControlOrMeta+V")
+  }
   const pasted = `<div class="club">\n  <h2>Coffee club</h2>\n</div>\n\n.club {\n  padding: 9px;\n}\n\n.club h2 {\n  color: rgb(200, 0, 0);\n}\n`
   await paste(pasted.replaceAll("\n", "\r\n"))
   await expect(code).toHaveValue(pasted)
@@ -310,13 +310,16 @@ test("HTML and CSS go in one box together, up to 10,000 lines", async ({ page, v
   await check(frame)
 
   // Too much isn't cut in the middle: it isn't taken, and what was there stays.
-  await code.fill(`${pasted}${"<br>\n".repeat(10_000)}`)
+  await code.press("ControlOrMeta+End")
+  await paste("<br>\n".repeat(10_000))
   await expect(page.getByText("Nothing was added. That’s 10,012 lines of code")).toBeVisible()
   await expect(code).toHaveValue(pasted)
-  await check(frame)
-  await code.press("ControlOrMeta+End")
   await code.press("Enter")
   await expect(page.getByText("Nothing was added.")).toBeHidden()
+  await code.fill("<br>\n".repeat(10_000))
+  await expect(page.getByText("Nothing was added. That’s 10,001 lines of code")).toBeVisible()
+  await expect(code).toHaveValue(`${pasted}\n`)
+  await check(frame)
 
   await save(page, LIVE)
   await visitor.goto(`/${made.slug}`)

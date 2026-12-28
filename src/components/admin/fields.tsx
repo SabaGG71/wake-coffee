@@ -185,18 +185,22 @@ function CodeField({ field, value, onChange }: { field: Extract<Field, { type: "
   const close = useCallback(() => setPicking(false), [])
   const notes = useMemo(() => notesOn(value).join(" "), [value])
 
-  const change = (code: string) => {
+  const fits = (code: string) => {
     const problem = tooMuch(code)
     setRefused(problem && `Nothing was added. ${problem}`)
-    if (!problem) onChange(code)
+    return !problem
+  }
+  const change = (code: string) => {
+    if (fits(code)) onChange(code)
   }
 
-  // Code pasted while the example is still there takes its place, wherever the cursor is.
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const code = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n")
-    if (!hasSample(value) || !/<[a-z]|\{/i.test(code)) return
-    event.preventDefault()
-    change(code)
+    const box = event.currentTarget
+    const pasted = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n")
+    // The example goes as a whole, wherever the cursor is in it.
+    if (hasSample(value) && /<[a-z]|\{/i.test(pasted)) box.select()
+    // Too much is turned down before the browser puts it in, which takes it seconds.
+    if (!fits(value.slice(0, box.selectionStart) + pasted + value.slice(box.selectionEnd))) event.preventDefault()
   }
 
   // Where the cursor was, or at the end.
