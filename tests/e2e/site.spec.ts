@@ -36,10 +36,14 @@ test("a page opened during a save doesn't stay on the old text", async ({ page, 
   const made = await makePage(page, "Blank")
   await publish(page, made)
   const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/settings"))
-  await changeSettings(page, made, () => page.getByRole("switch", { name: "Link to it in the footer" }).click())
+  const renamed = unique("Renamed")
+  await changeSettings(page, made, async () => {
+    await page.getByLabel("Page name").fill(renamed)
+    await page.getByRole("switch", { name: "Link to it in the footer" }).click()
+  })
   const save = await sent
   const headers = Object.fromEntries(Object.entries(await save.allHeaders()).filter(([name]) => !name.startsWith(":")))
-  const rename = (name: string) => page.request.post(save.url(), { headers, data: save.postData()!.replaceAll(made.name, name) })
+  const rename = (name: string) => page.request.post(save.url(), { headers, data: save.postData()!.replaceAll(renamed, name) })
   const menuShows = async (name: string) => (await (await request.get("/menu")).text()).includes(name)
 
   // Two saves close together, like "Edit on the page" with two sections

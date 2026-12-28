@@ -6,13 +6,14 @@ import { expect, makePage, publish, test, unique } from "./editor"
 // its address starts over every time, and never sees what comes back with them.
 
 const menu = (page: Page, name: string) => page.getByRole("navigation", { name: "Editor" }).getByRole("link", { name }).click()
-const editOnPage = (page: Page) => page.getByRole("link", { name: "Edit on the page" }).last().click()
+// The page's own button. The menu has one too, for the home page.
+const editOnPage = (page: Page) => page.getByRole("main").getByRole("link", { name: "Edit on the page" }).click()
 const frame = (page: Page) => page.frameLocator('iframe[title="The site, ready to edit"]')
 const heading = (page: Page) => frame(page).locator('h1 [data-cms-kind="text"]').first()
 
 async function save(page: Page, button = "Save changes") {
   await page.getByRole("button", { name: button }).click()
-  await expect(page.getByText(/^Saved\. /)).toBeVisible()
+  await expect(page.getByRole("status")).toContainText("Saved.")
 }
 
 async function typeOver(page: Page, field: ReturnType<typeof heading>, text: string) {
@@ -23,7 +24,7 @@ async function typeOver(page: Page, field: ReturnType<typeof heading>, text: str
 }
 
 test("a screen shows what was saved on the others, and never puts the old text back", async ({ page }) => {
-  const made = await makePage(page, "Blank")
+  const made = await makePage(page, "A service")
   await editOnPage(page)
   await expect(heading(page)).toHaveText(made.name)
 
@@ -52,7 +53,7 @@ test("a page made on the way opens in “Edit on the page”", async ({ page }) 
   await page.goto("/admin")
   await menu(page, "Edit on the page")
   await expect(heading(page)).toBeVisible()
-  await page.getByLabel("Your pages").selectOption({ label: "New page…" })
+  await page.getByRole("combobox", { name: "Your pages" }).selectOption({ label: "New page…" })
 
   const name = unique("Made on the way")
   await page.getByText("Blank", { exact: true }).click()
