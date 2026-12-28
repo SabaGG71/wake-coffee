@@ -265,7 +265,12 @@ export function VisualEditor({ rows: stored }: { rows: Rows }) {
       setText: setAt,
       setColor: (key, at, color) => apply({ [key]: setColor(valueOf(latest.current.rows, key), at, color) }, `${key}:${at}:color`),
       restore: (key, row) => apply({ [key]: row ?? null }),
-      open: (key, at) => setPanel({ key, path: at }),
+      open: (key, at) => {
+        // Custom code opens with everything there is about it.
+        const code = at && fieldAt(defFor(key, latest.current.rows[key])?.fields ?? [], at)?.type === "code"
+        if (code) setPanelTab("content")
+        setPanel({ key, path: code ? undefined : at })
+      },
       pickPhoto: (key, at) => setPicking({ key, path: at }),
       addPhoto: (key, list) => setPicking({ key, list }),
       removePhoto: (key, list, index) => {
@@ -520,7 +525,10 @@ export function VisualEditor({ rows: stored }: { rows: Rows }) {
         </div>
 
         {panel && panelDef && (
-          <aside className="flex w-full max-w-[26rem] shrink-0 flex-col border-l border-ink/10 bg-white" aria-label="Edit the section">
+          <aside
+            className={cn("flex w-full max-w-[26rem] shrink-0 flex-col border-l border-ink/10 bg-white", panelDef.fields.some((field) => field.type === "code") && "xl:max-w-[36rem]")}
+            aria-label="Edit the section"
+          >
             <div className="flex items-start justify-between gap-3 border-b border-ink/10 px-5 py-4">
               <div className="min-w-0">
                 <p className="text-xs font-medium text-slate">{panelField ? panelDef.title : "Editing"}</p>

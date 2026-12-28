@@ -45,8 +45,8 @@ export type Field =
   // (src/cms/links.ts).
   | (Base & { type: "link"; optional?: boolean })
   | (Base & { type: "rich" })
-  // Typed by hand, kept as it is (src/cms/own-code.ts).
-  | (Base & { type: "code"; language: "html" | "css" })
+  // HTML and CSS typed by hand, kept as it is (src/cms/own-code.ts).
+  | (Base & { type: "code" })
   | (Base & { type: "image" })
   // "pictures" shows each choice as a small picture of the section.
   | (Base & { type: "select"; options: { value: string; label: string }[]; pictures?: boolean })

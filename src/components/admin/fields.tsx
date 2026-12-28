@@ -1,14 +1,15 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { createContext, useCallback, useContext, useId, useRef, useState } from "react"
+import { createContext, useCallback, useContext, useId, useMemo, useRef, useState, type ClipboardEvent } from "react"
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, ImageIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { photoAt, thumbnail } from "@/lib/assets"
+import { hasSample } from "@/cms/blocks"
 import { applies } from "@/cms/look"
 import { richToText } from "@/cms/rich"
 import { DEFAULT_LINK, NO_LINK, linkOptions } from "@/cms/links"
-import { leftOut } from "@/cms/own-code"
+import { MAX_LINES, linesOf, notesOn, tooMuch } from "@/cms/own-code"
 import { normalizeHex } from "@/cms/palette"
 import { slugify } from "@/cms/paths"
 import { BACKGROUNDS, backgroundHex, isBackground, isDark } from "@/cms/surface"
@@ -179,15 +180,30 @@ function RichField({ field, value, onChange }: { field: Field; value: Rich; onCh
 function CodeField({ field, value, onChange }: { field: Extract<Field, { type: "code" }>; value: string; onChange: OnChange }) {
   const id = useId()
   const [picking, setPicking] = useState(false)
+  const [refused, setRefused] = useState("")
   const input = useRef<HTMLTextAreaElement>(null)
   const close = useCallback(() => setPicking(false), [])
-  const html = field.language === "html"
+  const notes = useMemo(() => notesOn(value).join(" "), [value])
+
+  const change = (code: string) => {
+    const problem = tooMuch(code)
+    setRefused(problem && `Nothing was added. ${problem}`)
+    if (!problem) onChange(code)
+  }
+
+  // Code pasted while the example is still there takes its place, wherever the cursor is.
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const code = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n")
+    if (!hasSample(value) || !/<[a-z]|\{/i.test(code)) return
+    event.preventDefault()
+    change(code)
+  }
 
   // Where the cursor was, or at the end.
   const addPhoto = ({ src, alt }: Picked) => {
     const at = input.current!.selectionEnd
     const quote = (text = "") => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
-    onChange(`${value.slice(0, at)}<img src="${photoAt(src, 1200)}" alt="${quote(alt)}">${value.slice(at)}`)
+    change(`${value.slice(0, at)}<img src="${photoAt(src, 1200)}" alt="${quote(alt)}">${value.slice(at)}`)
     setPicking(false)
   }
 
@@ -198,25 +214,27 @@ function CodeField({ field, value, onChange }: { field: Extract<Field, { type: "
         ref={input}
         id={id}
         value={value}
-        rows={html ? 14 : 10}
+        rows={20}
         wrap="off"
         spellCheck={false}
         autoCapitalize="none"
         autoCorrect="off"
-        onChange={(e) => onChange(e.target.value)}
+        onPaste={onPaste}
+        onChange={(e) => change(e.target.value)}
         className={cn(inputClass, "resize-y overflow-auto py-2.5 font-mono text-[0.8125rem] leading-relaxed")}
       />
-      <p aria-live="polite" className="text-xs leading-relaxed text-[#93370d] not-empty:mt-1.5">
-        {leftOut(value)}
+      <p aria-live="polite" className={cn("text-xs leading-relaxed not-empty:mt-1.5", refused ? "text-[#b42318]" : "text-[#93370d]")}>
+        {refused || notes}
       </p>
-      {html && (
-        <>
-          <button type="button" onClick={() => setPicking(true)} className={cn(btn.base, btn.quiet, "mt-1 h-9 px-2.5")}>
-            <ImageIcon className="size-4" aria-hidden /> Add a photo
-          </button>
-          <PhotoPicker open={picking} current="" onClose={close} onPick={addPhoto} />
-        </>
-      )}
+      <div className="mt-1 flex items-center justify-between gap-3">
+        <button type="button" onClick={() => setPicking(true)} className={cn(btn.base, btn.quiet, "h-9 px-2.5")}>
+          <ImageIcon className="size-4" aria-hidden /> Add a photo
+        </button>
+        <p className="text-xs text-slate">
+          {linesOf(value).toLocaleString("en-US")} of {MAX_LINES.toLocaleString("en-US")} lines
+        </p>
+      </div>
+      <PhotoPicker open={picking} current="" onClose={close} onPick={addPhoto} />
     </div>
   )
 }

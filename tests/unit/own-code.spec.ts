@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test"
-import { leftOut, ownCode } from "@/cms/own-code"
+import { cleanField } from "@/cms/normalize"
+import { notesOn, ownCode, tooMuch } from "@/cms/own-code"
 
 // A section from the client's own HTML and CSS: what gets on the page.
 
-const html = (code: string) => ownCode(code, "", "[data-own]").html
-const css = (code: string) => ownCode("", code, "[data-own]").css.replace(/\s+/g, " ").trim()
+const html = (code: string) => ownCode(code, "[data-own]").html
+const css = (code: string) => ownCode(code, "[data-own]").css.replace(/\s+/g, " ").trim()
 
 test("nothing in the HTML can run code", () => {
   expect(html(`<p>Hi</p><script>alert(1)</script>`)).toBe("<p>Hi</p>")
@@ -34,9 +35,9 @@ test("broken HTML can't break the page around it", () => {
 })
 
 test("a whole page pasted in gives its body, and its styles count", () => {
-  const { html, css } = ownCode(`<!doctype html><html><head><title>Offer</title><style>.a{color:red}</style></head><body><p class="a">Hi</p></body></html>`, ".b{color:blue}", "[data-own]")
+  const { html, css } = ownCode(`<!doctype html><html><head><title>Offer</title><style>.a{color:red}</style></head><body><p class="a">Hi</p></body></html>`, "[data-own]")
   expect(html.trim()).toBe(`<p class="a">Hi</p>`)
-  expect(css.replace(/\s+/g, "")).toBe("[data-own].a{color:red}[data-own].b{color:blue}")
+  expect(css.replace(/\s+/g, "")).toBe("[data-own].a{color:red}")
 })
 
 test("the CSS only reaches its own section", () => {
@@ -57,7 +58,8 @@ test("its animations don't take over the ones of the site", () => {
 
 test("CSS that isn't finished doesn't take the rest with it", () => {
   expect(css(".a { color: red } .b { color:")).toContain("[data-own] .a { color: red }")
-  expect(css("} .a { color: red }")).toContain("[data-own] .a { color: red }")
+  expect(css("<style>} .a { color: red }</style>")).toContain("[data-own] .a { color: red }")
+  expect(css("<style>.a { color: red</style><style>.b { color: blue }</style>")).toContain("[data-own] .b { color: blue }")
   expect(css(`.a::after { content: "</style><script>alert(1)</script>" }`)).not.toContain("</")
 })
 
@@ -70,7 +72,7 @@ test("it's the same every time: nothing random in it, and no clock", () => {
   }
   let drawn
   try {
-    drawn = ownCode(`<style>.a { top: 0 }</style><p class="a" style="color: red">Hi</p>`, ".b { top: 0 } /*# sourceMappingURL=package.json.map */", "[data-own]")
+    drawn = ownCode(`<style>.a { top: 0 } /*# sourceMappingURL=package.json.map */</style><p class="a" style="color: red">Hi</p>\n.b { top: 0 }`, "[data-own]")
   } finally {
     Math.random = random
     Date.now = now
@@ -78,11 +80,25 @@ test("it's the same every time: nothing random in it, and no clock", () => {
   expect(drawn.css).toContain("[data-own] .b { top: 0 }")
 })
 
-test("the editor says what won't be there", () => {
-  expect(leftOut(`<p>Hi</p>`)).toBe("")
-  expect(leftOut(`<p>Only on Mondays = less</p>`)).toBe("")
-  expect(leftOut(`<button onclick="go()">Hi</button>`)).toContain("JavaScript")
-  expect(leftOut(`<script src="x.js"></script>`)).toContain("JavaScript")
-  expect(leftOut(`<link rel="stylesheet" href="x.css">`)).toContain("style files")
-  expect(leftOut("x".repeat(60_001))).toContain("60,000")
+test("the editor says what won't be there, or is still missing", () => {
+  const says = (code: string) => notesOn(code).join(" ")
+  expect(says(`<p>Hi</p>`)).toBe("")
+  expect(says(`<p>Only on Mondays = less</p>`)).toBe("")
+  expect(says(`<button onclick="go()">Hi</button>`)).toContain("JavaScript")
+  expect(says(`<script src="x.js"></script>`)).toContain("JavaScript")
+  expect(says(`<p>Hi</p>\nconst a = document.querySelector("p")`)).toContain("JavaScript")
+  expect(says(`<link rel="stylesheet" href="x.css">`)).toContain("style files")
+  expect(says(`<p class="a">Hi</p>`)).toContain("no CSS in here yet")
+  expect(says(".a { color: red }")).toContain("no HTML in here yet")
+  expect(says(`<p class="a">Hi</p>\n.a { color: red }`)).toBe("")
+  expect(says("")).toBe("")
+})
+
+test("a section takes up to 10,000 lines, and more is turned down instead of cut", () => {
+  expect(tooMuch("<p>Hi</p>\n".repeat(9_999))).toBe("")
+  expect(tooMuch("<p>Hi</p>\n".repeat(12_000))).toContain("12,001 lines")
+  expect(tooMuch(`<img src="data:image/png;base64,${"A".repeat(400_000)}">`)).toContain("Add a photo")
+  const field = { type: "code", key: "html", label: "HTML and CSS" } as const
+  expect(cleanField(field, "<p>Hi</p>\r\n.a { top: 0 }")).toBe("<p>Hi</p>\n.a { top: 0 }")
+  expect(() => cleanField(field, "\n".repeat(10_000))).toThrow("10,001 lines")
 })

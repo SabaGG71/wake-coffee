@@ -7,7 +7,7 @@ import { cms } from "@/cms/visual"
 // A section from the client's own HTML and CSS. It can't reach out of its box:
 // what sticks out is cut off, so nothing in it covers the rest of the page.
 export function OwnCode({ k, s, site }: SectionProps<BlockData<"code">>) {
-  const { html, css } = ownCode(s.html, s.css, `[data-own="${k}"]`)
+  const { html, css } = ownCode(s.html, `[data-own="${k}"]`)
   const wide = s.width === "wide"
   return (
     <Section k={k} s={s} site={site} className={cn("overflow-clip", !wide && "py-16 lg:py-24")}>

@@ -27,7 +27,7 @@ type When = Field["when"]
 
 export const text = (key: string, label: string, help?: string, when?: When): Field => ({ type: "text", key, label, help, when })
 export const area = (key: string, label: string, help?: string): Field => ({ type: "text", key, label, help, multiline: true })
-export const code = (key: "html" | "css", label: string, help: string): Field => ({ type: "code", key, label, help, language: key })
+export const code = (key: string, label: string, help: string): Field => ({ type: "code", key, label, help })
 export const rich = (key: string, label: string, help?: string): Field => ({ type: "rich", key, label, help })
 export const image = (key: string, label: string, help?: string, when?: When): Field => ({ type: "image", key, label, help, when })
 export const toggle = (key: string, label: string, help?: string, when?: When): Field => ({ type: "toggle", key, label, help, when })

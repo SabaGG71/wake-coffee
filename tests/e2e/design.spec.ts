@@ -236,18 +236,16 @@ test("a section from your own HTML and CSS stays in its place and runs no code",
   const top = () => frame.locator("[data-own]").evaluate((own) => own.closest("section")!.getBoundingClientRect().top)
   await expect.poll(async () => Math.abs((await top()) - 140)).toBeLessThan(20)
 
-  const html = page.getByLabel("HTML")
-  await html.fill(
-    `<h2>Coffee club</h2>\n<a href="#quote">Join us</a>\n<img src="/none.webp" alt="" onerror="document.title = 'ran'"><script>document.title = "ran"</script>\n<p id="last">Every Friday</p>\n`,
+  const code = page.getByLabel("HTML and CSS")
+  await code.fill(
+    `h1, h2 { color: rgb(200, 0, 0) } body { padding: 7px } header { display: none } #last { position: fixed; top: 0; right: 0; margin: 0 } img:last-child { margin-bottom: -40rem }
+<h2>Coffee club</h2>\n<a href="#quote">Join us</a>\n<img src="/none.webp" alt="" onerror="document.title = 'ran'"><script>document.title = "ran"</script>\n<p id="last">Every Friday</p>\n`,
   )
   await expect(page.getByText("JavaScript doesn’t run in here")).toBeVisible()
-  await page
-    .getByLabel("CSS")
-    .fill("h1, h2 { color: rgb(200, 0, 0) } body { padding: 7px } header { display: none } #last { position: fixed; top: 0; right: 0; margin: 0 } img:last-child { margin-bottom: -40rem }")
-  await html.press("ControlOrMeta+End")
+  await code.press("ControlOrMeta+End")
   await page.getByRole("button", { name: "Add a photo" }).click()
   await page.getByRole("dialog").getByRole("button", { name: /draft latte truck/i }).first().click()
-  await expect(html).toHaveValue(/Every Friday<\/p>\s*<img src="\/[^"]+" alt="[^"]*"/)
+  await expect(code).toHaveValue(/Every Friday<\/p>\s*<img src="\/[^"]+" alt="[^"]*"/)
 
   // The same in the editor and on the site: its own part has the styles, the
   // rest of the page has none of them.
@@ -274,6 +272,55 @@ test("a section from your own HTML and CSS stays in its place and runs no code",
   await visitor.getByRole("heading", { name: "Bring the full Wake experience" }).click({ trial: true })
   await visitor.getByRole("link", { name: "Join us" }).click()
   await expect(visitor).toHaveURL(new RegExp(`/${made.slug}#quote$`))
+})
+
+test("HTML and CSS go in one box together, up to 10,000 lines", async ({ page, visitor }) => {
+  const made = await makePage(page, "Blank")
+  await publish(page, made)
+  const frame = await openOnPage(page, made)
+  await frame.getByRole("button", { name: "Add a section" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "HTML and CSS", exact: true }).click()
+
+  // A click on its words opens everything there is about the section.
+  const code = page.getByLabel("HTML and CSS")
+  await expect(code).toBeVisible()
+  await page.getByRole("button", { name: "Close the panel" }).click()
+  await expect(code).toBeHidden()
+  await frame.getByRole("heading", { name: "Your own section." }).click()
+  await expect(code).toBeVisible()
+  await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
+
+  // Pasted over the example: the CSS is the design, not words on the page.
+  const paste = (text: string) =>
+    code.evaluate((box, text) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData("text/plain", text)
+      box.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+    }, text)
+  const pasted = `<div class="club">\n  <h2>Coffee club</h2>\n</div>\n\n.club {\n  padding: 9px;\n}\n\n.club h2 {\n  color: rgb(200, 0, 0);\n}\n`
+  await paste(pasted.replaceAll("\n", "\r\n"))
+  await expect(code).toHaveValue(pasted)
+  await expect(page.getByText("12 of 10,000 lines")).toBeVisible()
+  const check = async (on: FrameLocator | Page) => {
+    const own = on.locator("[data-own]")
+    await expect(own.getByRole("heading", { name: "Coffee club" })).toHaveCSS("color", "rgb(200, 0, 0)")
+    await expect(own.locator(".club")).toHaveCSS("padding-top", "9px")
+    expect((await own.evaluate((box) => [...box.children].map((child) => child.textContent!.trim()))).join("")).toBe("Coffee club")
+  }
+  await check(frame)
+
+  // Too much isn't cut in the middle: it isn't taken, and what was there stays.
+  await code.fill(`${pasted}${"<br>\n".repeat(10_000)}`)
+  await expect(page.getByText("Nothing was added. That’s 10,012 lines of code")).toBeVisible()
+  await expect(code).toHaveValue(pasted)
+  await check(frame)
+  await code.press("ControlOrMeta+End")
+  await code.press("Enter")
+  await expect(page.getByText("Nothing was added.")).toBeHidden()
+
+  await save(page, LIVE)
+  await visitor.goto(`/${made.slug}`)
+  await check(visitor)
 })
 
 test("an empty place for a photo shows in the editor, never on the site", async ({ page, visitor }) => {

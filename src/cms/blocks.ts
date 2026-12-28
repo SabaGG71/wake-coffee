@@ -30,9 +30,10 @@ export const SAMPLE = {
   <h2>Your own section.</h2>
   <p>Change this code, or paste yours over it.</p>
   <a class="note-button" href="#quote">Get my custom quote</a>
-</div>`,
-}
-const SAMPLE_CSS = `.note {
+</div>
+
+<style>
+.note {
   padding: 3rem 1.5rem;
   border: 2px solid var(--wake-ink);
   border-radius: 1.75rem;
@@ -49,7 +50,9 @@ const SAMPLE_CSS = `.note {
   background: var(--wake-teal);
   color: #ffffff;
   text-decoration: none;
-}`
+}
+</style>`,
+}
 const SAMPLES = new Set(Object.values(SAMPLE).flat())
 
 // Whether a section still shows any of it, wherever it sits in the data.
@@ -288,14 +291,17 @@ export const BLOCK_TYPES = {
     label: "Custom code",
     description: "A section from your own HTML and CSS.",
     fields: [
+      f.code(
+        "html",
+        "HTML and CSS",
+        "Paste both in here, together or one after the other. They only change this section. The page has its main heading already, so start with <h2>. A link to #quote opens the quote form. The colors of the site work too: var(--wake-teal), and the same with teal-deep, seafoam, gold, paper or ink.",
+      ),
       f.text("title", "Name", "Only you see it, in the list of sections."),
-      f.code("html", "HTML", "Paste it or type it. The page has its main heading already, so start with <h2>. A link to #quote opens the quote form."),
-      f.code("css", "CSS", "It only changes this section. The colors of the site work too: var(--wake-teal), and the same with teal-deep, seafoam, gold, paper or ink."),
       f.width(),
       f.background(),
       f.space(),
     ],
-    defaults: { title: "", html: SAMPLE.html, css: SAMPLE_CSS, width: "page", background: "paper", space: "normal" },
+    defaults: { title: "", html: SAMPLE.html, width: "page", background: "paper", space: "normal" },
   }),
 }
 

@@ -2,11 +2,26 @@
 // It's kept as typed and cleaned every time it's drawn, the same way on the site
 // and in the editor: nothing in it can run code, tags left open are closed, and
 // its CSS reaches only the section itself.
-import type { AnyNode, Rule } from "postcss"
+import type { AnyNode, Container } from "postcss"
 import safeParse from "postcss-safe-parser"
 import sanitizeHtml from "sanitize-html"
+import { sortCode } from "@/cms/sort-code"
 
-export const MAX_CODE = 60_000
+// The most one section takes: every visitor downloads it with the page.
+export const MAX_LINES = 10_000
+const MAX_KB = 300
+
+export const linesOf = (code: string) => (code ? code.split("\n").length : 0)
+const count = (n: number) => n.toLocaleString("en-US")
+
+// Too much code is turned down, never cut: half of it would be a broken section.
+export function tooMuch(code: string): string {
+  const lines = linesOf(code)
+  if (lines > MAX_LINES) return `That’s ${count(lines)} lines of code, and one section takes up to ${count(MAX_LINES)}. Split it into two sections.`
+  const kb = Math.ceil(code.length / 1000)
+  if (kb > MAX_KB) return `That’s ${count(kb)} KB of code, and one section takes up to ${MAX_KB}. If there are photos inside the code, put them in with “Add a photo” instead.`
+  return ""
+}
 
 const SVG = ["svg", "g", "path", "circle", "ellipse", "line", "polyline", "polygon", "rect", "defs", "lineargradient", "radialgradient", "stop", "clippath", "mask", "text", "tspan"]
 const DRAWN = ["d", "points", "x", "y", "x1", "x2", "y1", "y2", "cx", "cy", "r", "rx", "ry", "dx", "dy", "transform", "opacity", "offset", "fill*", "stroke*", "clip*", "mask", "stop-*", "gradient*", "font-*", "text-anchor", "letter-spacing"]
@@ -66,17 +81,10 @@ const OPTIONS: sanitizeHtml.IOptions = {
   },
 }
 
-const COMMENT = /<!--[\s\S]*?-->/g
-const STYLE = /<style\b[^>]*>([\s\S]*?)(?:<\/style\s*>|$)/gi
-
 // `scope` is the selector of the section.
-export function ownCode(html: string, css: string, scope: string) {
-  const styles: string[] = []
-  const markup = html.replace(COMMENT, "").replace(STYLE, (_, inside) => {
-    styles.push(inside)
-    return ""
-  })
-  return { html: sanitizeHtml(markup, OPTIONS), css: ownCss([...styles, css].join("\n"), scope) }
+export function ownCode(code: string, scope: string) {
+  const { html, css } = sortCode(code)
+  return { html: sanitizeHtml(html, OPTIONS), css: ownCss(css, scope) }
 }
 
 // Without a name for what it reads, postcss makes up a random one, and Next can't
@@ -87,47 +95,52 @@ const KEYFRAMES = /keyframes$/i
 // "body .card" in somebody's page is ".card" in the section, and "body" the section itself.
 const WHOLE_PAGE = /^(?:(?:html|:root)(?![\w-])(?:\s+(?=body(?![\w-])))?)?(?:body(?![\w-]))?/i
 
-// Nested in another one, or a step of an animation.
-function isInner(rule: Rule): boolean {
-  for (let up = rule.parent as AnyNode | undefined; up; up = up.parent as AnyNode | undefined) {
-    if (up.type === "rule" || (up.type === "atrule" && KEYFRAMES.test(up.name))) return true
-  }
-  return false
-}
-
-function ownCss(css: string, scope: string): string {
-  if (!css.trim()) return ""
-  const root = safeParse(css, READ_AS)
-  // Animations have one set of names for the whole page: the section's get its key.
-  const names = new Map<string, string>()
-  root.walkAtRules((rule) => {
-    if (/^(import|charset|namespace|property|layer)$/i.test(rule.name) && !rule.nodes) rule.remove()
-    if (!KEYFRAMES.test(rule.name)) return
-    const name = rule.params.trim()
-    names.set(name, `${name}-${scope.replace(/[^\w-]/g, "")}`)
-    rule.params = names.get(name)!
-  })
-  root.walkRules((rule) => {
-    if (isInner(rule)) return
-    rule.selectors = rule.selectors.map((selector) => {
+// Every selector starts with the one of the section. A rule inside another one
+// follows it already, and the steps of an animation aren't selectors.
+function keepInside(scope: string, container: Container<AnyNode>) {
+  container.each((node) => {
+    if (node.type === "atrule" && !KEYFRAMES.test(node.name)) keepInside(scope, node)
+    if (node.type !== "rule") return
+    node.selectors = node.selectors.map((selector) => {
       const [page] = WHOLE_PAGE.exec(selector)!
       return page ? scope + selector.slice(page.length) : `${scope} ${selector}`
     })
   })
-  root.walkDecls(/^(-webkit-)?animation(-name)?$/i, (declaration) => {
-    declaration.value = declaration.value.replace(/[\w-]+/g, (word) => names.get(word) ?? word)
-  })
-  // Never the end of the <style> it goes in.
-  return root.toString().replaceAll("</", "<\\/")
 }
 
-// What the editor says about code that won't be on the page as typed.
-export function leftOut(code: string): string {
-  return [
-    /<script\b|<[^>]+\son\w+\s*=|javascript:/i.test(code) && "JavaScript doesn’t run in here, so it’s left out. The HTML and CSS around it stay.",
-    /<link\b[^>]*stylesheet|@import\b/i.test(code) && "Links to other style files are left out. Paste their CSS here instead.",
-    code.length > MAX_CODE && `It’s too long. Only the first ${MAX_CODE.toLocaleString("en-US")} characters are saved.`,
-  ]
-    .filter(Boolean)
-    .join(" ")
+// `pieces` are read one by one: what's left open in one of them ends with it.
+function ownCss(pieces: string[], scope: string): string {
+  const roots = pieces.map((css) => safeParse(css, READ_AS))
+  // Animations have one set of names for the whole page: the section's get its key.
+  const names = new Map<string, string>()
+  for (const root of roots) {
+    root.walkAtRules((rule) => {
+      if (/^(import|charset|namespace|property|layer)$/i.test(rule.name) && !rule.nodes) rule.remove()
+      if (!KEYFRAMES.test(rule.name)) return
+      const name = rule.params.trim()
+      names.set(name, `${name}-${scope.replace(/[^\w-]/g, "")}`)
+      rule.params = names.get(name)!
+    })
+    keepInside(scope, root)
+  }
+  for (const root of roots) {
+    root.walkDecls(/^(-webkit-)?animation(-name)?$/i, (declaration) => {
+      declaration.value = declaration.value.replace(/[\w-]+/g, (word) => names.get(word) ?? word)
+    })
+  }
+  // Never the end of the <style> it goes in.
+  return roots.join("\n").trim().replaceAll("</", "<\\/")
+}
+
+// What the editor says about code that won't be on the page as typed, or that
+// still misses its other half.
+export function notesOn(code: string): string[] {
+  const { html, css, js } = sortCode(code)
+  const styled = css.join("").trim() !== ""
+  const notes: string[] = []
+  if (js || /<[^<>]+\son\w+\s*=|javascript:/i.test(html)) notes.push("JavaScript doesn’t run in here, so it’s left out. The HTML and CSS around it stay.")
+  if (/<link\b[^<>]*stylesheet|@import\b/i.test(code)) notes.push("Links to other style files are left out. Paste their CSS here instead.")
+  if (!styled && /<[^<>]+\sclass\s*=/i.test(html)) notes.push("There’s no CSS in here yet. Paste it under the HTML, and the section gets its design.")
+  if (styled && !html.trim()) notes.push("There’s no HTML in here yet. Paste it in too, and the section shows up.")
+  return notes
 }
