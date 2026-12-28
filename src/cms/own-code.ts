@@ -79,6 +79,10 @@ export function ownCode(html: string, css: string, scope: string) {
   return { html: sanitizeHtml(markup, OPTIONS), css: ownCss([...styles, css].join("\n"), scope) }
 }
 
+// Without a name for what it reads, postcss makes up a random one, and Next can't
+// build a page ahead of time that does. A source map the CSS mentions stays unread.
+const READ_AS = { from: "section://own-code", map: false } as const
+
 const KEYFRAMES = /keyframes$/i
 // "body .card" in somebody's page is ".card" in the section, and "body" the section itself.
 const WHOLE_PAGE = /^(?:(?:html|:root)(?![\w-])(?:\s+(?=body(?![\w-])))?)?(?:body(?![\w-]))?/i
@@ -93,7 +97,7 @@ function isInner(rule: Rule): boolean {
 
 function ownCss(css: string, scope: string): string {
   if (!css.trim()) return ""
-  const root = safeParse(css)
+  const root = safeParse(css, READ_AS)
   // Animations have one set of names for the whole page: the section's get its key.
   const names = new Map<string, string>()
   root.walkAtRules((rule) => {

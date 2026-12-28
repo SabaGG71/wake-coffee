@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs"
 import { expect, test as base, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test"
 
 // Shared by the browser tests: a page that's signed in to the editor, and the
@@ -16,7 +17,21 @@ async function withoutErrors(page: Page, run: (page: Page) => Promise<void>) {
   expect(errors, "errors thrown on the page").toEqual([])
 }
 
-export const test = base.extend<{ visitor: Page }>({
+// What the server logged (tests/serve.mjs). A page Next can't build ahead of time
+// still opens here, and only here: on Vercel it's a 500.
+const LOG = "test-results/server-errors.log"
+const logged = () => (existsSync(LOG) ? readFileSync(LOG, "utf8") : "")
+
+export const test = base.extend<{ visitor: Page; server: void }>({
+  server: [
+    async ({}, run) => {
+      const before = logged().length
+      await run()
+      const errors = logged().slice(before).split("\n").filter((line) => /Error\b/.test(line))
+      expect(errors, "errors the server logged").toEqual([])
+    },
+    { auto: true },
+  ],
   storageState: SIGNED_IN,
   context: async ({ context }, run) => {
     await stayLocal(context)

@@ -61,6 +61,23 @@ test("CSS that isn't finished doesn't take the rest with it", () => {
   expect(css(`.a::after { content: "</style><script>alert(1)</script>" }`)).not.toContain("</")
 })
 
+test("it's the same every time: nothing random in it, and no clock", () => {
+  // Next can't build a page ahead of time with either of them on it.
+  const { random } = Math
+  const { now } = Date
+  Math.random = Date.now = () => {
+    throw new Error("not while a page is built")
+  }
+  let drawn
+  try {
+    drawn = ownCode(`<style>.a { top: 0 }</style><p class="a" style="color: red">Hi</p>`, ".b { top: 0 } /*# sourceMappingURL=package.json.map */", "[data-own]")
+  } finally {
+    Math.random = random
+    Date.now = now
+  }
+  expect(drawn.css).toContain("[data-own] .b { top: 0 }")
+})
+
 test("the editor says what won't be there", () => {
   expect(leftOut(`<p>Hi</p>`)).toBe("")
   expect(leftOut(`<p>Only on Mondays = less</p>`)).toBe("")
