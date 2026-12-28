@@ -3,16 +3,23 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useState } from "react"
-import { ExternalLinkIcon, HomeIcon, ImageIcon, LayoutGridIcon, LogOutIcon, MenuIcon, MousePointerClickIcon, ReceiptTextIcon, SettingsIcon, UtensilsIcon, XIcon } from "lucide-react"
+import { ExternalLinkIcon, FileTextIcon, HomeIcon, ImageIcon, LayoutGridIcon, LogOutIcon, MenuIcon, MousePointerClickIcon, PlusIcon, ReceiptTextIcon, SettingsIcon, UtensilsIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { logout } from "@/app/admin/actions"
+import type { PageInfo } from "@/cms/pages"
 
-const NAV = [
+export type SidebarPage = Pick<PageInfo, "key" | "name" | "status">
+type NavItem = { href: string; label: string; icon: typeof HomeIcon; exact?: boolean; draft?: boolean }
+
+// The built-in pages, then the ones made in the editor, then the rest.
+const navFor = (pages: SidebarPage[]): NavItem[] => [
   { href: "/admin", label: "Overview", icon: LayoutGridIcon, exact: true },
   { href: "/admin/visual", label: "Edit on the page", icon: MousePointerClickIcon },
   { href: "/admin/pages/home", label: "Home page", icon: HomeIcon },
   { href: "/admin/pages/menu", label: "Menu page", icon: UtensilsIcon },
   { href: "/admin/pages/quote", label: "Quote page", icon: ReceiptTextIcon },
+  ...pages.map((page) => ({ href: `/admin/pages/${page.key}`, label: page.name, icon: FileTextIcon, draft: page.status === "draft" })),
+  { href: "/admin/pages/new", label: "New page", icon: PlusIcon },
   { href: "/admin/photos", label: "Photos", icon: ImageIcon },
   { href: "/admin/pages/settings", label: "Site settings", icon: SettingsIcon },
 ]
@@ -38,11 +45,11 @@ function Brand() {
   )
 }
 
-function Nav({ onNavigate }: { onNavigate?: () => void }) {
+function Nav({ pages, onNavigate }: { pages: SidebarPage[]; onNavigate?: () => void }) {
   const pathname = usePathname()
   return (
-    <nav aria-label="Editor" className="mt-8 flex flex-col gap-0.5">
-      {NAV.map((item) => {
+    <nav aria-label="Editor" className="mt-8 mb-4 flex min-h-0 flex-col gap-0.5 overflow-y-auto">
+      {navFor(pages).map((item) => {
         const active = isActive(pathname, item.href, item.exact)
         return (
           <Link
@@ -51,12 +58,13 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex h-10 items-center gap-3 rounded-lg px-3 text-[0.9375rem] font-medium transition-colors",
+              "flex h-10 shrink-0 items-center gap-3 rounded-lg px-3 text-[0.9375rem] font-medium transition-colors",
               active ? "bg-mint text-teal-deep" : "text-slate hover:bg-[#f0eee9] hover:text-ink",
             )}
           >
             <item.icon className="size-[1.125rem] shrink-0" aria-hidden />
-            {item.label}
+            <span className="min-w-0 truncate">{item.label}</span>
+            {item.draft && <span className="ml-auto shrink-0 text-xs font-normal text-slate/80">Draft</span>}
           </Link>
         )
       })}
@@ -89,14 +97,14 @@ function Footer() {
   )
 }
 
-export function Sidebar() {
+export function Sidebar({ pages }: { pages: SidebarPage[] }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       {/* Desktop: a fixed column. */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-ink/10 bg-white px-4 py-6 lg:flex">
         <Brand />
-        <Nav />
+        <Nav pages={pages} />
         <Footer />
       </aside>
 
@@ -127,7 +135,7 @@ export function Sidebar() {
                 <XIcon className="size-5" />
               </button>
             </div>
-            <Nav onNavigate={() => setOpen(false)} />
+            <Nav pages={pages} onNavigate={() => setOpen(false)} />
             <Footer />
           </aside>
         </div>

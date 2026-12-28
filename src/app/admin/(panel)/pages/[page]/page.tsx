@@ -1,16 +1,19 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react"
-import { getPaths, listEdits, readLayoutForEditing, readStoredContent } from "@/cms/content"
+import { getPaths, listEdits, readLayoutForEditing, readPages, readStoredContent } from "@/cms/content"
 import { resolveHref } from "@/cms/paths"
-import { SECTIONS, findSection } from "@/cms/sections"
-import { BLOCK_TYPES } from "@/cms/blocks"
-import { ITEM_LABELS, ITEM_PARTS, isBlockKey, isLayoutPage } from "@/cms/layout"
+import { SECTIONS } from "@/cms/sections"
+import { BLOCK_TYPES, PAGE_HEADER, defFor, hasSample } from "@/cms/blocks"
+import { ITEM_LABELS, ITEM_PARTS, headerKeyOf, isBlockKey, isCustomPage, isLayoutPage } from "@/cms/layout"
+import { checkBeforePublish } from "@/cms/pages"
 import { PAGES, type Field, type ImageValue } from "@/cms/types"
 import { thumbnail } from "@/lib/assets"
 import { cn } from "@/lib/utils"
 import { Badge, Card, PageHeader, btn, timeAgo } from "@/components/admin/ui"
 import { LayoutEditor, type LayoutRow } from "@/components/admin/layout-editor"
+import { MadePageHeader } from "@/components/admin/made-page-header"
+import { PublishCard } from "@/components/admin/publish-card"
 
 // The first photo a section shows now: a photo field, or the first photo in a list.
 function firstPhoto(fields: Field[], value: Record<string, unknown>) {
@@ -31,13 +34,16 @@ function firstPhoto(fields: Field[], value: Record<string, unknown>) {
 
 export default async function PageSections({ params }: { params: Promise<{ page: string }> }) {
   const { page: key } = await params
-  const page = PAGES.find((p) => p.key === key)
+  const [editList, stored, paths, madePages] = await Promise.all([listEdits(), readStoredContent(), getPaths(), readPages()])
+  const made = madePages.find((p) => p.key === key)
+  const page = made ? { key: made.key, title: made.name, path: made.key, description: "" } : PAGES.find((p) => p.key === key)
   if (!page) notFound()
 
-  const [editList, stored, paths] = await Promise.all([listEdits(), readStoredContent(), getPaths()])
   const edits = new Map(editList.map((e) => [e.key, e.updatedAt]))
   const live = resolveHref(page.path, paths)
-  const header = (
+  const header = made ? (
+    <MadePageHeader page={made} tab="sections" />
+  ) : (
     <PageHeader
       title={page.title}
       description={
@@ -92,22 +98,30 @@ export default async function PageSections({ params }: { params: Promise<{ page:
   }
 
   const layout = await readLayoutForEditing(page.key)
+  // A new page's sections are all written the moment it's made. Only what was
+  // changed after that counts as changed.
+  const changed = (id: string) => {
+    const at = edits.get(id)
+    return at && !(made && Date.parse(at) - Date.parse(made.createdAt) < 5000) ? timeAgo(at) : null
+  }
   const rowFor = (id: string, fixed?: "top" | "bottom"): LayoutRow | null => {
     if (isBlockKey(id)) {
       const block = layout.blocks[id]
       if (!block) return null
       const type = BLOCK_TYPES[block.type]
-      const edited = edits.get(id)
+      const heading = block.title.trim()
+      const named = Boolean(heading) && !hasSample(heading)
       return {
         id,
-        title: block.title.trim() || type.label,
-        description: type.label,
+        title: named ? heading : type.label,
+        description: named ? type.label : type.description,
         thumb: firstPhoto(type.fields, { ...type.defaults, ...stored[id] }),
-        edited: edited ? timeAgo(edited) : null,
+        edited: changed(id),
+        sample: hasSample(stored[id]),
         block: true,
       }
     }
-    const def = findSection(id)
+    const def = defFor(id)
     if (!def) return null
     const parts = ITEM_PARTS[id]
     const latest = (parts ?? [id])
@@ -122,9 +136,10 @@ export default async function PageSections({ params }: { params: Promise<{ page:
       description:
         fixed === "bottom" && def.page !== page.key ? "The same quote form as at the bottom of the home page." : def.description,
       thumb: firstPhoto(def.fields as Field[], { ...def.defaults, ...stored[id] }),
-      edited: latest ? timeAgo(latest) : null,
+      edited: latest ? (id === layout.top ? changed(id) : timeAgo(latest)) : null,
+      sample: id === layout.top && hasSample(stored[id]),
       block: false,
-      parts: parts?.map((k) => ({ id: k, title: findSection(k)?.title ?? k })),
+      parts: parts?.map((k) => ({ id: k, title: defFor(k)?.title ?? k })),
     }
   }
   const ids: [string, "top" | "bottom" | undefined][] = [
@@ -138,10 +153,20 @@ export default async function PageSections({ params }: { params: Promise<{ page:
     if (row) rows[id] = row
   }
 
+  // What's worth doing before a draft goes live.
+  const samples = [{ id: layout.top }, ...layout.items].flatMap((item) => (!item.hidden && rows[item.id]?.sample ? [rows[item.id].title] : []))
+
   return (
     <>
       {header}
-      {page.key !== "home" && (
+      {made?.status === "draft" && (
+        <PublishCard
+          page={made.key}
+          name={made.name}
+          check={checkBeforePublish(made, { ...PAGE_HEADER.defaults, ...stored[headerKeyOf(made.key)] }, samples)}
+        />
+      )}
+      {!isCustomPage(page.key) && page.key !== "home" && (
         <p className="-mt-4 mb-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate">
           Web address: <code className="rounded-md bg-white px-2 py-0.5 font-mono text-[0.8125rem] text-ink ring-1 ring-ink/10">{live}</code>
           <Link href="/admin/edit/settings.pages" className="font-medium text-teal-deep hover:underline">
@@ -149,7 +174,7 @@ export default async function PageSections({ params }: { params: Promise<{ page:
           </Link>
         </p>
       )}
-      <LayoutEditor page={page.key} rows={rows} initial={layout.items} />
+      <LayoutEditor key={page.key} page={page.key} rows={rows} initial={layout.items} draft={made?.status === "draft"} />
     </>
   )
 }

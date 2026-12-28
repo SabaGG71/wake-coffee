@@ -13,6 +13,23 @@ npm run dev
 
 Open http://localhost:3000. The quote form is the client's FlashQuotes form (`src/components/home/flash-quotes.tsx`). FlashQuotes' embed script breaks on a `localhost` hostname (it points the iframe at the current origin), so on localhost the component renders the form's iframe directly; everywhere else the official script runs.
 
+## Check a change
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+```
+
+`npm test` runs Playwright:
+
+- `tests/unit`: the rules behind pages and addresses, in a second or two.
+- `tests/e2e`: a real browser signs in to the editor, makes a page, publishes it, and opens it as a visitor and as Google would.
+
+The browser tests build the site and run it on port 3210 with a database in memory (`tests/local-db.mjs`), so they never touch Neon or the live site. They use the Chrome on your computer. To run one of them: `npm test -- -g "footer link"`.
+
+GitHub runs all three on every push (`.github/workflows/checks.yml`). When a test fails there, the run's page has a `playwright-report` to download, with a recording of what the browser did.
+
 ## Where things live
 
 - `src/content/site.ts`: every phone number, link, social handle and the FlashQuotes form id. Nothing else should hard-code contact details.
@@ -25,9 +42,10 @@ Open http://localhost:3000. The quote form is the client's FlashQuotes form (`sr
 
 ## Site editor (/admin)
 
-The client edits every text and photo on the site at `/admin` (one login). Two ways:
+The client edits every text and photo on the site at `/admin` (one login), and can add pages:
 
 - **Edit on the page** (`/admin/visual`): the site in a frame (`/admin/preview`, the same pages plus the hidden sections, marked). Click text and type, click a photo to swap it, click a section's empty space for its full form in a side panel. Pointing at a section shows its toolbar: edit, move up or down, hide or show, add a section below. One Save for everything.
+- **New pages** (`/admin/pages/new`): the client makes a page for a service or an event type, fills it in as a draft and publishes it. See "Pages made in the editor" below.
 - **Forms** (`/admin/pages/home` and so on): each page's sections in order, with arrows to move them, Hide/Show, and "Add a section". Every part opens as a form with rich text (Tiptap: bold, italic, links, lists, colors), photo picker, lists that can be added to and reordered, and the package comparison table.
 
 How it fits together:
@@ -42,8 +60,16 @@ How it fits together:
 - Photo lists (gallery, the quote page photos, a package's one or two photos) carry `data-cms-list`, so the page editor can add and remove photos in place.
 - Sections on a page: `src/cms/layout.ts` holds each page's order (stored as the row `layout.<page>`, hidden ones flagged). The first section of a page and the quote form at the end of the menu stay in place. `src/components/page-bodies.tsx` renders a page's sections in that order for the site and for the preview; `src/components/layout-slot.tsx` wraps each one in a `display: contents` div the page editor moves.
 - Added sections: `src/cms/blocks.ts` has six templates in the site's own look (text and photo, big statement, photo gallery, points, questions and answers, call to action), rendered by `src/components/blocks/block.tsx`. Each is stored as `block.<8 hex>` with its type and page, starts hidden, and can be deleted; built-in sections can only be hidden.
-- Page addresses: Site settings → Page addresses renames the menu and quote pages (the home page stays `/`). `src/app/(site)/[page]/page.tsx` serves both at their current addresses; code links to plain `/menu` and `/quote` and runs them through `resolveHref` (`src/cms/paths.ts`), so every link follows. An old address still opens its page, with the new one as the canonical link. It isn't a 308 because Next 16 caches a redirect from this route without its Location header. The first visit to an address the site hasn't served yet is streamed, so an unknown address is a noindex soft 404 once, then a real 404.
+- Page addresses: Site settings → Page addresses renames the menu and quote pages (the home page stays `/`). `src/app/(site)/[page]/page.tsx` serves both at their current addresses; code links to plain `/menu` and `/quote` and runs them through `resolveHref` (`src/cms/paths.ts`), so every link follows. Pages made in the editor have their own address, set on their "Address and Google" screen. Addresses that are taken or that the site needs itself are refused (`pageSlugProblem` in the same file). An old address still opens its page, with the new one as the canonical link. It isn't a 308 because Next 16 caches a redirect from this route without its Location header. The first visit to an address the site hasn't served yet is streamed, so an unknown address is a noindex soft 404 once, then a real 404.
 - Login: `src/cms/auth.ts` (signed httpOnly cookie, 7 days), `src/proxy.ts` (signed-out visitors to `/admin/login`), and every page and Server Action checks the session again (`src/cms/session.ts`).
+
+### Pages made in the editor
+
+- A page starts from a ready layout (a service, an event type or blank: `src/cms/starters.ts`) or as a copy of another page made here. The home, menu and quote pages can't be copied, because their sections are written in code.
+- It is stored in `wake_content` like everything else, so a new page needs no database change: `page.<8 hex>` has its name, address, draft or published, and what Google sees (`src/cms/pages.ts`). `header.<same hex>` is the top of the page with the main heading. Its sections are ordinary `block.*` rows, and `layout.page.<hex>` keeps their order. The homepage's quote form always closes the page.
+- Server Actions: `src/app/admin/page-actions.ts`. Drafts are only visible in the editor (`/admin/preview/page.<hex>`). Edits to a published page go live on Save.
+- Buttons and links store the page's key, not its address, so they follow a rename. A button to a page that was deleted or unpublished goes to the quote page.
+- To add a ready layout, add an entry to `STARTERS`. Text inside `SAMPLE` (`src/cms/blocks.ts`) is example text: the editor marks it until it's replaced, and reminds the client before publishing.
 
 Environment (local `.env.local`, never committed; the same four in Vercel):
 
@@ -68,17 +94,18 @@ AUTH_SECRET=...                    # 32+ random characters; changing it signs ev
 ## SEO
 
 - H1 and title: "Coffee catering in Monmouth & Ocean County, NJ".
-- JSON-LD (`src/components/json-ld.tsx`): LocalBusiness with areaServed.
-- FAQ removed at the client's request (Carrie, 2026-11-10). It lives in git history if it comes back.
+- Titles, descriptions and share photos are set in the editor: Site settings for the home, menu and quote pages, "Address and Google" for pages made there (`src/cms/seo.ts`).
+- Structured data (`src/cms/schema.ts`, `src/components/json-ld.tsx`): the home page describes the business (LocalBusiness with areaServed). A page made in the editor gets WebPage, BreadcrumbList, a Service tied to the business, and FAQPage when it shows questions and answers. It is written from the page's own text, so the client never sees JSON.
+- `src/app/sitemap.ts` and `src/app/robots.ts`: every published page is in the sitemap, except those set to stay out of Google. `/admin` is closed to crawlers.
+- Whole addresses (canonical links, sitemap, structured data) start with `siteUrl()` (`src/lib/site-url.ts`): `site.url` when it's set, otherwise the production domain Vercel gives the project. After connecting a domain, redeploy once.
+- FAQ removed from the home page at the client's request (Carrie, 2026-11-10). It lives in git history if it comes back. A "Questions and answers" section can be added to any page in the editor.
 - Package details stay in the HTML (native `<details>`), so search engines read them.
-- Social image: `src/app/opengraph-image.jpg`.
+- Shared links show `src/app/opengraph-image.jpg`. A page made in the editor shows its own photo, cut to 1200 x 630 by `/media/<photo>.share.jpg`.
 
 ## Still open
 
-- Set `site.url` once the domain is known: canonical, OG image and JSON-LD switch to absolute URLs, and a sitemap/robots can be added.
 - Adam to confirm the towns beyond the five on wakeck.com (`named: false` in `src/content/area.ts`).
-
-- Production domain and DNS.
+- Production domain and DNS. Then redeploy, so every address on the site uses it.
 - Email for leads, if any besides FlashQuotes.
 - Food photos for the "Coffee, plus a real menu" section.
 - Whether the mobile café has its own Facebook page.

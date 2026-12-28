@@ -1,5 +1,8 @@
+import { SchemaScript } from "@/components/json-ld"
 import { site } from "@/content/site"
 import { getPaths, getSection } from "@/cms/content"
+import { businessId } from "@/cms/schema"
+import { absolute } from "@/lib/site-url"
 
 type Item = { name: string; line?: string }
 
@@ -16,7 +19,6 @@ export async function MenuJsonLd() {
     getSection("menu.soup"),
     getSection("menu.sandwiches"),
   ])
-  const absolute = (path: string) => (site.url ? new URL(path, site.url).toString() : undefined)
   const item = (i: Item) => ({ "@type": "MenuItem", name: i.name, ...(i.line && { description: i.line }) })
   const section = (name: string, items: Item[]) => ({
     "@type": "MenuSection",
@@ -29,7 +31,7 @@ export async function MenuJsonLd() {
     "@type": "Menu",
     name: `${site.name} catering menu`,
     url: absolute(paths.menu),
-    provider: { "@type": "LocalBusiness", name: site.name, "@id": absolute("/#business") },
+    provider: { "@type": "LocalBusiness", name: site.name, "@id": businessId() },
     hasMenuSection: [
       section(signatures.title, signatures.drinks),
       section(classics.title, classics.drinks.map((d) => ({ name: d.name }))),
@@ -42,10 +44,5 @@ export async function MenuJsonLd() {
     ].filter((s) => s.hasMenuItem.length),
   }
 
-  return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }}
-    />
-  )
+  return <SchemaScript data={data} />
 }

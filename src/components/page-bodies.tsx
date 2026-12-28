@@ -1,7 +1,8 @@
 import { MenuNav } from "@/components/menu/menu-nav"
 import { LayoutSlot } from "@/components/layout-slot"
 import { getLayout, getSection } from "@/cms/content"
-import type { LayoutItem } from "@/cms/layout"
+import { headerKeyOf, type LayoutItem } from "@/cms/layout"
+import type { CustomPage } from "@/cms/types"
 
 // What each page shows between the header and the footer: its fixed first
 // section, then the sections in the order set in the editor. The editor's
@@ -74,6 +75,19 @@ export async function MenuBody({ preview = false }: { preview?: boolean }) {
         {groups.length > 0 && <MenuNav groups={groups} />}
         <Slots items={items} />
       </div>
+      <LayoutSlot id="home.quote" fixed="bottom" />
+    </>
+  )
+}
+
+// A page made in the editor: its heading, the sections added to it, and the
+// same quote form as on the home page.
+export async function CustomBody({ page, preview = false }: { page: CustomPage; preview?: boolean }) {
+  const items = await getLayout(page, preview)
+  return (
+    <>
+      <LayoutSlot id={headerKeyOf(page)} fixed="top" />
+      <Slots items={items} />
       <LayoutSlot id="home.quote" fixed="bottom" />
     </>
   )

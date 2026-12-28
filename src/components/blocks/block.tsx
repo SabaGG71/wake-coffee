@@ -54,7 +54,7 @@ function TextPhoto({ id, s, paths }: { id: string; s: BlockData<"textPhoto">; pa
             tone="tile"
             className={cn(
               "mx-auto aspect-[4/5] w-full max-w-[34rem] rounded-[1.75rem] border-2 border-ink hard-shadow lg:mx-0",
-              s.photoSide === "right" && "lg:order-2",
+              s.photoSide === "right" && "lg:order-2 lg:justify-self-end",
             )}
           />
         )}

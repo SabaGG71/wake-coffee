@@ -1,25 +1,55 @@
 import Link from "next/link"
 import type { Metadata } from "next"
-import { ArrowRightIcon, HomeIcon, ImageIcon, MousePointerClickIcon, ReceiptTextIcon, SettingsIcon, UtensilsIcon } from "lucide-react"
-import { listEdits } from "@/cms/content"
+import { ArrowRightIcon, FileTextIcon, HomeIcon, ImageIcon, MousePointerClickIcon, PlusIcon, ReceiptTextIcon, SettingsIcon, UtensilsIcon } from "lucide-react"
+import { listEdits, readPages } from "@/cms/content"
 import { listUploads } from "@/cms/media"
 import { SECTIONS } from "@/cms/sections"
-import { PAGES, type PageKey } from "@/cms/types"
+import { PAGES } from "@/cms/types"
 import { db } from "@/db"
-import { Card, PageHeader, btn, timeAgo } from "@/components/admin/ui"
+import { Badge, Card, PageHeader, btn, timeAgo } from "@/components/admin/ui"
 import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Overview" }
 
-const ICONS: Record<PageKey, typeof HomeIcon> = {
+const ICONS: Record<(typeof PAGES)[number]["key"], typeof HomeIcon> = {
   home: HomeIcon,
   menu: UtensilsIcon,
   quote: ReceiptTextIcon,
   settings: SettingsIcon,
 }
 
+function PageCard({ href, icon: Icon, title, badge, description, note }: {
+  href: string
+  icon: typeof HomeIcon
+  title: string
+  badge?: React.ReactNode
+  description: string
+  note?: string
+}) {
+  return (
+    <Link href={href} className="group rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal">
+      <Card className="flex h-full items-start gap-4 p-5 transition-[border-color,box-shadow] group-hover:border-teal/40 group-hover:shadow-[0_4px_16px_-6px_rgba(0,16,27,0.12)]">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-mint text-teal-deep">
+          <Icon className="size-5" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center justify-between gap-3">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span className="min-w-0 font-heading text-[1.0625rem] font-semibold break-words text-ink">{title}</span>
+              {badge}
+            </span>
+            <ArrowRightIcon className="size-4 shrink-0 text-slate/50 transition-transform group-hover:translate-x-0.5 group-hover:text-teal-deep" aria-hidden />
+          </span>
+          <span className="mt-1 block text-sm leading-relaxed break-words text-slate">{description}</span>
+          {note && <span className="mt-3 block text-xs text-slate/80">{note}</span>}
+        </span>
+      </Card>
+    </Link>
+  )
+}
+
 export default async function Overview() {
-  const [edits, uploads] = db ? await Promise.all([listEdits(), listUploads()]) : [[], []]
+  const [edits, uploads, made] = db ? await Promise.all([listEdits(), listUploads(), readPages()]) : [[], [], []]
   const editedKeys = new Set(edits.map((e) => e.key))
 
   return (
@@ -57,47 +87,52 @@ export default async function Overview() {
         {PAGES.map((page) => {
           const sections = SECTIONS.filter((s) => s.page === page.key)
           const edited = sections.filter((s) => editedKeys.has(s.key)).length
-          const Icon = ICONS[page.key]
           return (
-            <Link key={page.key} href={`/admin/pages/${page.key}`} className="group">
-              <Card className="flex h-full items-start gap-4 p-5 transition-[border-color,box-shadow] group-hover:border-teal/40 group-hover:shadow-[0_4px_16px_-6px_rgba(0,16,27,0.12)]">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-mint text-teal-deep">
-                  <Icon className="size-5" aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center justify-between gap-3">
-                    <span className="font-heading text-[1.0625rem] font-semibold text-ink">{page.title}</span>
-                    <ArrowRightIcon className="size-4 text-slate/50 transition-transform group-hover:translate-x-0.5 group-hover:text-teal-deep" aria-hidden />
-                  </span>
-                  <span className="mt-1 block text-sm leading-relaxed text-slate">{page.description}</span>
-                  <span className="mt-3 block text-xs text-slate/80">
-                    {sections.length} parts{edited > 0 && ` · ${edited} changed`}
-                  </span>
-                </span>
-              </Card>
-            </Link>
+            <PageCard
+              key={page.key}
+              href={`/admin/pages/${page.key}`}
+              icon={ICONS[page.key]}
+              title={page.title}
+              description={page.description}
+              note={`${sections.length} parts${edited > 0 ? ` · ${edited} changed` : ""}`}
+            />
           )
         })}
-        <Link href="/admin/photos" className="group">
-          <Card className="flex h-full items-start gap-4 p-5 transition-[border-color,box-shadow] group-hover:border-teal/40 group-hover:shadow-[0_4px_16px_-6px_rgba(0,16,27,0.12)]">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-mint text-teal-deep">
-              <ImageIcon className="size-5" aria-hidden />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center justify-between gap-3">
-                <span className="font-heading text-[1.0625rem] font-semibold text-ink">Photos</span>
-                <ArrowRightIcon className="size-4 text-slate/50 transition-transform group-hover:translate-x-0.5 group-hover:text-teal-deep" aria-hidden />
-              </span>
-              <span className="mt-1 block text-sm leading-relaxed text-slate">
-                Upload new photos and write what each one shows.
-              </span>
-              <span className="mt-3 block text-xs text-slate/80">
-                {uploads.length ? `${uploads.length} uploaded` : "No uploads yet"}
-              </span>
-            </span>
-          </Card>
-        </Link>
+        <PageCard
+          href="/admin/photos"
+          icon={ImageIcon}
+          title="Photos"
+          description="Upload new photos and write what each one shows."
+          note={uploads.length ? `${uploads.length} uploaded` : "No uploads yet"}
+        />
+        <PageCard
+          href="/admin/pages/new"
+          icon={PlusIcon}
+          title="New page"
+          description="For a service or an event type. Start from a ready layout or copy a page you made."
+          note={made.length ? `${made.length} made so far` : "None made yet"}
+        />
       </div>
+
+      {made.length > 0 && (
+        <section className="mt-10" aria-labelledby="your-pages">
+          <h2 id="your-pages" className="font-heading text-[1.0625rem] font-semibold text-ink">
+            Your pages
+          </h2>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {made.map((page) => (
+              <PageCard
+                key={page.key}
+                href={`/admin/pages/${page.key}`}
+                icon={FileTextIcon}
+                title={page.name}
+                badge={page.status === "published" ? <Badge tone="edited">Live</Badge> : <Badge tone="draft">Draft</Badge>}
+                description={page.slug ? `/${page.slug}` : "No web address yet"}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="mt-10 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Card>
@@ -106,20 +141,17 @@ export default async function Overview() {
           </h2>
           {edits.length ? (
             <ul className="divide-y divide-ink/[0.07]">
-              {edits.slice(0, 6).map((edit) => {
-                const page = PAGES.find((p) => p.key === edit.page)!
-                return (
-                  <li key={edit.key}>
-                    <Link href={`/admin/edit/${edit.key}`} className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-[#faf9f6]">
-                      <span className="min-w-0">
-                        <span className="block truncate text-[0.9375rem] font-medium text-ink">{edit.title}</span>
-                        <span className="block text-xs text-slate">{page.title}</span>
-                      </span>
-                      <span className="shrink-0 text-xs text-slate">{timeAgo(edit.updatedAt)}</span>
-                    </Link>
-                  </li>
-                )
-              })}
+              {edits.slice(0, 6).map((edit) => (
+                <li key={edit.key}>
+                  <Link href={`/admin/edit/${edit.key}`} className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-[#faf9f6]">
+                    <span className="min-w-0">
+                      <span className="block truncate text-[0.9375rem] font-medium text-ink">{edit.title}</span>
+                      <span className="block truncate text-xs text-slate">{edit.pageTitle}</span>
+                    </span>
+                    <span className="shrink-0 text-xs text-slate">{timeAgo(edit.updatedAt)}</span>
+                  </Link>
+                </li>
+              ))}
             </ul>
           ) : (
             <p className="px-5 py-8 text-sm text-slate">Nothing changed yet. Everything shows the original text.</p>
@@ -131,7 +163,7 @@ export default async function Overview() {
           <ol className="mt-4 space-y-3.5 text-sm leading-relaxed text-slate">
             <li className="flex gap-3">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-mint text-xs font-semibold text-teal-deep">1</span>
-              Open a page and pick the part you want to change. You can also move, hide or add sections there.
+              Open a page and pick the part you want to change. You can also move, hide or add sections there, or make a new page.
             </li>
             <li className="flex gap-3">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-mint text-xs font-semibold text-teal-deep">2</span>

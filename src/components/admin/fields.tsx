@@ -1,11 +1,12 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { useCallback, useId, useState } from "react"
+import { createContext, useCallback, useContext, useId, useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ImageIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { thumbnail } from "@/lib/assets"
 import { richToText } from "@/cms/rich"
+import { DEFAULT_LINK, linkOptions } from "@/cms/links"
 import { slugify } from "@/cms/paths"
 import type { Field, ImageValue, Rich, TableValue } from "@/cms/types"
 import { PhotoPicker, type Picked } from "@/components/admin/photo-picker"
@@ -16,7 +17,7 @@ const RichEditor = dynamic(() => import("@/components/admin/rich-editor"), {
   loading: () => <div className="min-h-[9.5rem] animate-pulse rounded-lg border border-ink/15 bg-white" />,
 })
 
-const inputClass =
+export const inputClass =
   "w-full rounded-lg border border-ink/15 bg-white px-3.5 text-[0.9375rem] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-slate/45 focus:border-teal focus:ring-3 focus:ring-teal/20"
 
 type Value = unknown
@@ -31,6 +32,8 @@ export function emptyValue(field: Field): Value {
       return ""
     case "image":
       return { src: "", alt: "" }
+    case "link":
+      return DEFAULT_LINK
     case "select":
       return field.options[0]?.value ?? ""
     case "toggle":
@@ -78,7 +81,8 @@ function TextField({ field, value, onChange }: { field: Extract<Field, { type: "
 
 // ---- Page address ------------------------------------------------------------
 // Typed the way it will read in the browser: lowercase, dashes for spaces.
-function SlugField({ field, value, onChange }: { field: Field; value: string; onChange: OnChange }) {
+// `host` shows the site's name before it, `problem` why it can't be used.
+export function SlugField({ field, value, onChange, host, problem }: { field: Field; value: string; onChange: (value: string) => void; host?: string; problem?: string | null }) {
   const id = useId()
   const live = (v: string) =>
     v
@@ -90,14 +94,22 @@ function SlugField({ field, value, onChange }: { field: Field; value: string; on
   return (
     <div>
       <Label htmlFor={id} field={field} />
-      <div className="flex h-10 overflow-hidden rounded-lg border border-ink/15 bg-white transition-[border-color,box-shadow] focus-within:border-teal focus-within:ring-3 focus-within:ring-teal/20">
-        <span className="flex items-center border-r border-ink/10 bg-[#faf9f6] px-3 font-mono text-sm text-slate" aria-hidden>
-          /
+      <div
+        className={cn(
+          "flex h-10 overflow-hidden rounded-lg border bg-white transition-[border-color,box-shadow] focus-within:border-teal focus-within:ring-3 focus-within:ring-teal/20",
+          problem ? "border-[#b42318]" : "border-ink/15",
+        )}
+      >
+        <span className="flex max-w-[45%] items-center border-r border-ink/10 bg-[#faf9f6] px-3 font-mono text-sm text-slate" aria-hidden>
+          <span className="truncate">{host}/</span>
         </span>
         <input
           id={id}
           value={value}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? `${id}-problem` : undefined}
           spellCheck={false}
+          autoComplete="off"
           autoCapitalize="none"
           autoCorrect="off"
           onChange={(e) => onChange(live(e.target.value))}
@@ -105,6 +117,37 @@ function SlugField({ field, value, onChange }: { field: Field; value: string; on
           className="min-w-0 flex-1 px-3 font-mono text-sm text-ink outline-none"
         />
       </div>
+      {problem && (
+        <p id={`${id}-problem`} className="mt-1.5 text-sm text-[#b42318]" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
+  )
+}
+
+// ---- Where a button goes -----------------------------------------------------
+// The choices depend on the page the section is on, so the screen provides them.
+export const LinkOptions = createContext(linkOptions([], "home"))
+
+function LinkField({ field, value, onChange }: { field: Field; value: string; onChange: OnChange }) {
+  const id = useId()
+  const options = useContext(LinkOptions)
+  return (
+    <div>
+      <Label htmlFor={id} field={field} />
+      <select
+        id={id}
+        value={options.some((o) => o.value === value) ? value : DEFAULT_LINK}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(inputClass, "h-10")}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
     </div>
   )
 }
@@ -512,6 +555,8 @@ export function FieldControl({ field, value, onChange }: { field: Field; value: 
       return <TextField field={field} value={String(value ?? "")} onChange={onChange} />
     case "slug":
       return <SlugField field={field} value={String(value ?? "")} onChange={onChange} />
+    case "link":
+      return <LinkField field={field} value={String(value ?? "")} onChange={onChange} />
     case "rich":
       return <RichField field={field} value={(value as Rich) ?? ""} onChange={onChange} />
     case "image":

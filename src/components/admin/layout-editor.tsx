@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation"
 import { useMemo, useState, useTransition } from "react"
 import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, LockIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
-import type { LayoutItem, LayoutPage } from "@/cms/layout"
+import { isCustomPage, type LayoutItem, type LayoutPage } from "@/cms/layout"
 import type { BlockTypeKey } from "@/cms/blocks"
 import { createBlock, deleteBlock, saveLayout } from "@/app/admin/actions"
 import { SectionTypes } from "@/components/admin/section-types"
 import { Badge, Card, btn } from "@/components/admin/ui"
+import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard"
 
 export type LayoutRow = {
   id: string
@@ -17,6 +18,8 @@ export type LayoutRow = {
   description: string
   thumb: string | null
   edited: string | null
+  // Still shows example text from the template.
+  sample?: boolean
   block: boolean
   fixed?: "top" | "bottom"
   // Items made of several editable parts ("Classics" and "Tea").
@@ -28,10 +31,12 @@ export function LayoutEditor({
   page,
   rows,
   initial,
+  draft = false,
 }: {
   page: LayoutPage
   rows: Record<string, LayoutRow>
   initial: LayoutItem[]
+  draft?: boolean
 }) {
   const router = useRouter()
   const [items, setItems] = useState(initial)
@@ -40,6 +45,7 @@ export function LayoutEditor({
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null)
   const [pending, start] = useTransition()
   const dirty = useMemo(() => JSON.stringify(items) !== saved, [items, saved])
+  useUnsavedGuard(dirty)
   const top = Object.values(rows).find((r) => r.fixed === "top")
   const bottom = Object.values(rows).find((r) => r.fixed === "bottom")
 
@@ -62,7 +68,7 @@ export function LayoutEditor({
       if (result.ok) {
         setItems(result.data.items)
         setSaved(JSON.stringify(result.data.items))
-        setMessage({ kind: "ok", text: "Saved. The page shows the new order now." })
+        setMessage({ kind: "ok", text: draft ? "Saved. The page is still a draft." : "Saved. The page shows the new order now." })
         router.refresh()
       } else setMessage({ kind: "error", text: result.error })
     })
@@ -122,8 +128,14 @@ export function LayoutEditor({
       <div className="min-w-0 flex-1">
         <Link href={`/admin/edit/${row.parts?.[0]?.id ?? row.id}`} className="group flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <span className={cn("text-[0.9375rem] font-semibold group-hover:text-teal-deep", item?.hidden ? "text-slate" : "text-ink")}>{row.title}</span>
-          {item?.hidden ? <Badge>Hidden</Badge> : row.edited ? <Badge tone="edited">Changed {row.edited}</Badge> : null}
-          {row.block && <Badge>Added</Badge>}
+          {item?.hidden ? (
+            <Badge>Hidden</Badge>
+          ) : row.sample ? (
+            <Badge tone="draft">Example text</Badge>
+          ) : row.edited ? (
+            <Badge tone="edited">Changed {row.edited}</Badge>
+          ) : null}
+          {row.block && !isCustomPage(page) && <Badge>Added</Badge>}
         </Link>
         <p className="mt-0.5 truncate text-sm text-slate">{row.description}</p>
         {row.parts && (
@@ -176,8 +188,8 @@ export function LayoutEditor({
       {(dirty || message) && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-ink/10 bg-white/95 backdrop-blur lg:left-64">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
-            <p className={cn("text-sm", message?.kind === "error" ? "text-[#b42318]" : message ? "text-teal-deep" : "font-medium text-ink")}>
-              {message?.text ?? "The order or what’s shown has changed. Save to put it on the site."}
+            <p role="status" className={cn("text-sm", message?.kind === "error" ? "text-[#b42318]" : message ? "text-teal-deep" : "font-medium text-ink")}>
+              {message?.text ?? (draft ? "The order or what’s shown has changed." : "The order or what’s shown has changed. Save to put it on the site.")}
             </p>
             {dirty && (
               <div className="flex gap-2">
@@ -193,7 +205,7 @@ export function LayoutEditor({
         </div>
       )}
 
-      <SectionTypes open={adding} busy={pending} onClose={() => setAdding(false)} onPick={add} />
+      <SectionTypes open={adding} busy={pending} draft={draft} onClose={() => setAdding(false)} onPick={add} />
     </div>
   )
 }

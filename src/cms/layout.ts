@@ -1,12 +1,15 @@
 // The order of the sections on each page, and which are hidden. The first
-// section of a page (and the quote box at the end of the menu page) stays in
-// place; everything between can be moved, hidden, or added to with new
-// sections (src/cms/blocks.ts). Stored as the content row "layout.<page>".
+// section of a page (and the quote box at the end of the menu page and of
+// every page made in the editor) stays in place; everything between can be
+// moved, hidden, or added to with new sections (src/cms/blocks.ts). Stored as
+// the content row "layout.<page>".
+import type { BuiltInPage, CustomPage } from "@/cms/types"
 
-export type LayoutPage = "home" | "menu" | "quote"
+export type LayoutPage = BuiltInPage | CustomPage
 export type LayoutItem = { id: string; hidden?: boolean }
+type LayoutDef = { top: string; items: string[]; bottom?: string; path: string }
 
-export const LAYOUTS: Record<LayoutPage, { top: string; items: string[]; bottom?: string; path: string }> = {
+const LAYOUTS: Record<BuiltInPage, LayoutDef> = {
   home: {
     top: "home.hero",
     items: [
@@ -44,17 +47,34 @@ export const ITEM_PARTS: Record<string, string[]> = {
   "menu.kitchen": ["menu.kitchen", "menu.salads", "menu.soup", "menu.sandwiches"],
 }
 
-export const isLayoutPage = (page: string): page is LayoutPage => page in LAYOUTS
-export const layoutKey = (page: LayoutPage) => `layout.${page}`
+// ---- Keys -------------------------------------------------------------------
+// A page made in the editor is "page.<8 hex>". Its first section, the one with
+// the main heading, shares the digits: "header.<8 hex>".
+export const isCustomPage = (page: unknown): page is CustomPage => typeof page === "string" && /^page\.[0-9a-f]{8}$/.test(page)
+export const isHeaderKey = (key: string) => /^header\.[0-9a-f]{8}$/.test(key)
 export const isBlockKey = (key: string) => /^block\.[0-9a-f]{8}$/.test(key)
+export const headerKeyOf = (page: CustomPage) => page.replace("page.", "header.")
+export const pageOfHeader = (key: string) => key.replace("header.", "page.") as CustomPage
+
+export const isLayoutPage = (page: unknown): page is LayoutPage =>
+  typeof page === "string" && (Object.hasOwn(LAYOUTS, page) || isCustomPage(page))
+export const layoutKey = (page: LayoutPage) => `layout.${page}`
+
+// What stays in place on a page, and the built-in sections between. A page made
+// in the editor has none of those: its own first section, then added sections,
+// then the quote form. Its path is its key, which resolveHref turns into the
+// address the page has now (src/cms/paths.ts).
+export const layoutOf = (page: LayoutPage): LayoutDef =>
+  isCustomPage(page) ? { top: headerKeyOf(page), items: [], bottom: "home.quote", path: page } : LAYOUTS[page as BuiltInPage]
 
 // The movable item a section belongs to on a page ("menu.tea" → "menu.classics"),
 // or null for the fixed first and last sections and the site settings.
 export function layoutItemOf(page: string, key: string): string | null {
   if (!isLayoutPage(page)) return null
-  if (isBlockKey(key) || LAYOUTS[page].items.includes(key)) return key
+  const { items } = layoutOf(page)
+  if (isBlockKey(key) || items.includes(key)) return key
   for (const [id, parts] of Object.entries(ITEM_PARTS)) {
-    if (parts.includes(key) && LAYOUTS[page].items.includes(id)) return id
+    if (parts.includes(key) && items.includes(id)) return id
   }
   return null
 }
@@ -63,17 +83,17 @@ export function layoutItemOf(page: string, key: string): string | null {
 // sections only, each once; a built-in missing from the list comes back at
 // the end, an added section missing from it comes back hidden.
 export function normalizeLayout(page: LayoutPage, input: unknown, blocks: Iterable<string>): LayoutItem[] {
-  const def = LAYOUTS[page]
+  const { items } = layoutOf(page)
   const blockIds = new Set(blocks)
   const seen = new Set<string>()
   const out: LayoutItem[] = []
   for (const raw of Array.isArray(input) ? input : []) {
     const id = raw && typeof raw === "object" && typeof (raw as LayoutItem).id === "string" ? (raw as LayoutItem).id : ""
-    if (!id || seen.has(id) || (!def.items.includes(id) && !blockIds.has(id))) continue
+    if (!id || seen.has(id) || (!items.includes(id) && !blockIds.has(id))) continue
     seen.add(id)
     out.push((raw as LayoutItem).hidden === true ? { id, hidden: true } : { id })
   }
-  for (const id of def.items) if (!seen.has(id)) out.push({ id })
+  for (const id of items) if (!seen.has(id)) out.push({ id })
   for (const id of blockIds) if (!seen.has(id)) out.push({ id, hidden: true })
   return out
 }

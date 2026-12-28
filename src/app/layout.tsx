@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import { Caveat, Poppins, Work_Sans } from "next/font/google"
-import { site } from "@/content/site"
+import { siteUrl } from "@/lib/site-url"
 import "./globals.css"
 
 // Poppins and Work Sans are the pair Adam used in the Wake design. Caveat
@@ -24,13 +24,15 @@ const caveat = Caveat({
 // Page titles and descriptions come from the editor (Site settings → Google
 // and sharing), set in each page's generateMetadata.
 export const metadata: Metadata = {
-  // TODO: absolute URLs (canonical, OG image) resolve once site.url is set.
-  ...(site.url && { metadataBase: new URL(site.url) }),
+  // Makes canonical links and shared photos whole URLs.
+  metadataBase: new URL(siteUrl()),
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  // data-scroll-behavior: links scroll smoothly within a page, but a new page
+  // opens at its top right away.
   return (
-    <html lang="en" className={`${poppins.variable} ${workSans.variable} ${caveat.variable} antialiased`}>
+    <html lang="en" data-scroll-behavior="smooth" className={`${poppins.variable} ${workSans.variable} ${caveat.variable} antialiased`}>
       <body className="flex min-h-screen flex-col">{children}</body>
     </html>
   )

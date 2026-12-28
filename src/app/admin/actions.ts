@@ -7,9 +7,20 @@ import { eq, sql } from "drizzle-orm"
 import { requireDb } from "@/db"
 import { content } from "@/db/schema"
 import { SESSION_COOKIE } from "@/cms/auth"
-import { CMS_TAG, readLayoutForEditing, readSectionForEditing } from "@/cms/content"
-import { BLOCK_TYPES, isBlockType } from "@/cms/blocks"
-import { LAYOUTS, isBlockKey, isLayoutPage, layoutKey, normalizeLayout, type LayoutItem } from "@/cms/layout"
+import { CMS_TAG, readLayoutForEditing, readPages, readSectionForEditing } from "@/cms/content"
+import { isBlockType, startingValues } from "@/cms/blocks"
+import {
+  isBlockKey,
+  isCustomPage,
+  isHeaderKey,
+  isLayoutPage,
+  layoutKey,
+  layoutOf,
+  normalizeLayout,
+  pageOfHeader,
+  type LayoutItem,
+  type LayoutPage,
+} from "@/cms/layout"
 import { cleanColors, cleanFields } from "@/cms/normalize"
 import { DEFAULT_SLUGS, previousSlugs, slugProblem } from "@/cms/paths"
 import { findSection } from "@/cms/sections"
@@ -35,6 +46,14 @@ export async function logout() {
   redirect("/admin/login")
 }
 
+// The page a change is for: a built-in one, or one made in the editor that's
+// still there (another tab may have deleted it).
+async function layoutPage(page: string): Promise<LayoutPage> {
+  if (!isLayoutPage(page)) throw new Error("That page has no sections to arrange.")
+  if (isCustomPage(page) && !(await readPages()).some((p) => p.key === page)) throw new Error("That page was deleted.")
+  return page
+}
+
 // Saves one section. Only the fields the section describes are kept, cleaned
 // on the server (src/cms/normalize.ts), then every page shows them right away.
 export async function saveSection(key: string, json: string): Promise<ActionResult<{ updatedAt: string }>> {
@@ -54,9 +73,14 @@ export async function saveSection(key: string, json: string): Promise<ActionResu
     // Page addresses: valid and different, and the old ones remembered, so
     // they keep opening their page.
     if (key === "settings.pages") {
-      const problem = slugProblem(data)
+      const problem = slugProblem(data, await readPages())
       if (problem) return { ok: false, error: problem }
       data._previous = previousSlugs(current.value, data)
+    }
+    // A page on the site keeps its main heading, which publishing asks for.
+    if (isHeaderKey(key) && !`${data.title ?? ""}${data.titleAccent ?? ""}`.trim()) {
+      const page = (await readPages()).find((p) => p.key === pageOfHeader(key))
+      if (page?.status === "published") return { ok: false, error: "This page is on the site, so it needs a heading." }
     }
     const [row] = await requireDb()
       .insert(content)
@@ -113,17 +137,15 @@ type LayoutResult = ActionResult<{ items: LayoutItem[]; blocks: Record<string, {
 
 export async function loadLayout(page: string): Promise<LayoutResult> {
   await requireEditor()
-  if (!isLayoutPage(page)) return { ok: false, error: "That page has no sections to arrange." }
   try {
-    const { items, blocks } = await readLayoutForEditing(page)
+    const { items, blocks } = await readLayoutForEditing(await layoutPage(page))
     return { ok: true, data: { items, blocks } }
   } catch (error) {
     return fail(error)
   }
 }
 
-async function writeLayout(page: string, items: unknown) {
-  if (!isLayoutPage(page)) throw new Error("That page has no sections to arrange.")
+async function writeLayout(page: LayoutPage, items: unknown) {
   const { blocks } = await readLayoutForEditing(page)
   const clean = normalizeLayout(page, items, Object.keys(blocks))
   await requireDb()
@@ -137,7 +159,7 @@ async function writeLayout(page: string, items: unknown) {
 export async function saveLayout(page: string, items: LayoutItem[]): Promise<ActionResult<{ items: LayoutItem[] }>> {
   await requireEditor()
   try {
-    return { ok: true, data: { items: await writeLayout(page, items) } }
+    return { ok: true, data: { items: await writeLayout(await layoutPage(page), items) } }
   } catch (error) {
     return fail(error)
   }
@@ -146,31 +168,33 @@ export async function saveLayout(page: string, items: LayoutItem[]): Promise<Act
 export async function setSectionVisible(page: string, id: string, visible: boolean): Promise<ActionResult<{ items: LayoutItem[] }>> {
   await requireEditor()
   try {
-    if (!isLayoutPage(page)) return { ok: false, error: "That page has no sections to arrange." }
-    const { items } = await readLayoutForEditing(page)
+    const target = await layoutPage(page)
+    const { items } = await readLayoutForEditing(target)
     const next = items.map((item) => (item.id === id ? (visible ? { id } : { id, hidden: true }) : item))
-    return { ok: true, data: { items: await writeLayout(page, next) } }
+    return { ok: true, data: { items: await writeLayout(target, next) } }
   } catch (error) {
     return fail(error)
   }
 }
 
-// A new section from a template, hidden until the client shows it. It goes
-// right after `afterId` (the page's first section puts it at the top).
+// A new section from a template, hidden until the client shows it. On a page
+// that's still a draft it shows right away: nobody else sees the page yet. It
+// goes right after `afterId` (the page's first section puts it at the top).
 export async function createBlock(page: string, type: string, afterId: string | null): Promise<ActionResult<{ id: string; items: LayoutItem[] }>> {
   await requireEditor()
-  if (!isLayoutPage(page)) return { ok: false, error: "That page has no sections to arrange." }
   if (!isBlockType(type)) return { ok: false, error: "That kind of section doesn’t exist." }
   try {
+    const target = await layoutPage(page)
+    const draft = isCustomPage(target) && (await readPages()).find((p) => p.key === target)?.status === "draft"
     const id = `block.${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`
     await requireDb()
       .insert(content)
-      .values({ key: id, data: { type, page, ...BLOCK_TYPES[type].defaults } })
-    const { items } = await readLayoutForEditing(page)
+      .values({ key: id, data: { type, page: target, ...startingValues(type, target) } })
+    const { items } = await readLayoutForEditing(target)
     const without = items.filter((item) => item.id !== id)
-    const at = afterId === LAYOUTS[page].top ? 0 : afterId ? without.findIndex((item) => item.id === afterId) + 1 : without.length
-    const next = [...without.slice(0, Math.max(0, at)), { id, hidden: true }, ...without.slice(Math.max(0, at))]
-    return { ok: true, data: { id, items: await writeLayout(page, next) } }
+    const at = afterId === layoutOf(target).top ? 0 : afterId ? without.findIndex((item) => item.id === afterId) + 1 : without.length
+    const next = [...without.slice(0, Math.max(0, at)), draft ? { id } : { id, hidden: true }, ...without.slice(Math.max(0, at))]
+    return { ok: true, data: { id, items: await writeLayout(target, next) } }
   } catch (error) {
     return fail(error)
   }
@@ -229,7 +253,12 @@ export async function updatePhotoAlt(id: string, alt: string): Promise<ActionRes
 export async function deletePhoto(id: string, force = false): Promise<ActionResult<{ usedIn: string[] }>> {
   await requireEditor()
   try {
-    const usedIn = (await uploadUsage(id)).map((key) => findSection(key)?.title ?? (isBlockKey(key) ? "A section you added" : key))
+    const pages = new Map((await readPages()).map((page) => [page.key, page.name]))
+    const usedIn = (await uploadUsage(id)).map((key) => {
+      if (isHeaderKey(key)) return `The top of “${pages.get(pageOfHeader(key)) ?? "a page you made"}”`
+      if (isCustomPage(key)) return `The photo for shared links of “${pages.get(key) ?? "a page you made"}”`
+      return findSection(key)?.title ?? (isBlockKey(key) ? "A section you added" : key)
+    })
     if (usedIn.length && !force) return { ok: true, data: { usedIn } }
     await deleteUpload(id)
     updateTag(CMS_TAG)

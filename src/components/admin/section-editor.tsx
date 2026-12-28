@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { CheckCircle2Icon, ExternalLinkIcon, EyeIcon, EyeOffIcon, LoaderCircleIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import type { LinkOption } from "@/cms/links"
 import type { Field } from "@/cms/types"
 import { deleteBlock, resetSection, saveSection, setSectionVisible } from "@/app/admin/actions"
-import { FieldControl } from "@/components/admin/fields"
+import { FieldControl, LinkOptions } from "@/components/admin/fields"
 import { Card, btn, timeAgo } from "@/components/admin/ui"
+import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard"
 
 // Whether the section is on the site, for sections that can be hidden.
 // `item` is what gets hidden: "menu.tea" hides with "Classics and tea".
@@ -25,11 +27,17 @@ type Props = {
   edited: boolean
   updatedAt: string | null
   // A section added in the editor: it can be deleted, and has no original.
-  block?: boolean
+  // "top" is the first section of a page made there: no original either, and
+  // it stays with its page.
+  added?: "section" | "top" | null
   visibility?: Visibility | null
+  // On a page that isn't published yet, `path` is its preview.
+  draft?: boolean
+  links: LinkOption[]
 }
 
-export function SectionEditor({ sectionKey, title, description, path, back, fields, initial, edited, updatedAt, block = false, visibility = null }: Props) {
+export function SectionEditor({ sectionKey, title, description, path, back, fields, initial, edited, updatedAt, added = null, visibility = null, draft = false, links }: Props) {
+  const block = added === "section"
   const router = useRouter()
   const [value, setValue] = useState(initial)
   const [saved, setSaved] = useState(() => JSON.stringify(initial))
@@ -92,7 +100,7 @@ export function SectionEditor({ sectionKey, title, description, path, back, fiel
       const result = await setSectionVisible(visibility.page, visibility.item, visible)
       if (result.ok) {
         setHidden(!visible)
-        setStatus({ kind: "saved", message: visible ? "It’s on the site now." : "Hidden. Visitors don’t see it anymore, and your text is kept." })
+        setStatus({ kind: "saved", message: !visible ? "Hidden. Visitors don’t see it, and your text is kept." : draft ? "Shown. The page is still a draft." : "It’s on the site now." })
       } else {
         setStatus({ kind: "error", message: result.error })
       }
@@ -108,7 +116,9 @@ export function SectionEditor({ sectionKey, title, description, path, back, fiel
     })
   }
 
-  // Ctrl/Cmd + S saves; leaving with unsaved changes asks first.
+  useUnsavedGuard(dirty)
+
+  // Ctrl/Cmd + S saves.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
@@ -116,28 +126,15 @@ export function SectionEditor({ sectionKey, title, description, path, back, fiel
         if (dirty) save()
       }
     }
-    const onLeave = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault()
-    }
     window.addEventListener("keydown", onKey)
-    window.addEventListener("beforeunload", onLeave)
-    return () => {
-      window.removeEventListener("keydown", onKey)
-      window.removeEventListener("beforeunload", onLeave)
-    }
+    return () => window.removeEventListener("keydown", onKey)
   }, [dirty, save])
 
   return (
     <div className="pb-28">
       <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <Link
-            href={back.href}
-            onClick={(e) => {
-              if (dirty && !window.confirm("You have changes that aren’t saved. Leave anyway?")) e.preventDefault()
-            }}
-            className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-teal-deep hover:underline"
-          >
+          <Link href={back.href} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-teal-deep hover:underline">
             <span aria-hidden>←</span> {back.label}
           </Link>
           <h1 className="font-heading text-[1.625rem] leading-tight font-semibold tracking-[-0.01em] text-ink">{title}</h1>
@@ -152,7 +149,7 @@ export function SectionEditor({ sectionKey, title, description, path, back, fiel
               <EyeOffIcon className="size-4" aria-hidden /> Hide from the site
             </button>
           )}
-          {!block && meta.edited && (
+          {!added && meta.edited && (
             <button type="button" onClick={reset} disabled={pending} className={cn(btn.base, btn.secondary)}>
               <RotateCcwIcon className="size-4" aria-hidden /> Reset to original
             </button>
@@ -164,7 +161,7 @@ export function SectionEditor({ sectionKey, title, description, path, back, fiel
           )}
           {!hidden && (
             <a href={path} target="_blank" rel="noopener noreferrer" className={cn(btn.base, btn.secondary)}>
-              View on site <ExternalLinkIcon className="size-4" aria-hidden />
+              {draft ? "Preview" : "View on site"} <ExternalLinkIcon className="size-4" aria-hidden />
             </a>
           )}
         </div>
@@ -186,20 +183,22 @@ export function SectionEditor({ sectionKey, title, description, path, back, fiel
             </div>
           </div>
           <button type="button" onClick={() => setVisible(true)} disabled={pending} className={cn(btn.base, btn.primary, "shrink-0")}>
-            <EyeIcon className="size-4" aria-hidden /> {dirty ? "Save and show on the site" : "Show on the site"}
+            <EyeIcon className="size-4" aria-hidden /> {draft ? (dirty ? "Save and show" : "Show it") : dirty ? "Save and show on the site" : "Show on the site"}
           </button>
         </div>
       )}
 
       <Card key={formKey} className="space-y-7 p-5 sm:p-7">
-        {fields.map((field) => (
-          <FieldControl
-            key={field.key}
-            field={field}
-            value={value[field.key]}
-            onChange={(v) => setValue((current) => ({ ...current, [field.key]: v }))}
-          />
-        ))}
+        <LinkOptions value={links}>
+          {fields.map((field) => (
+            <FieldControl
+              key={field.key}
+              field={field}
+              value={value[field.key]}
+              onChange={(v) => setValue((current) => ({ ...current, [field.key]: v }))}
+            />
+          ))}
+        </LinkOptions>
       </Card>
 
       {/* The save bar stays at the bottom of the screen. */}
@@ -215,7 +214,7 @@ export function SectionEditor({ sectionKey, title, description, path, back, fiel
             ) : status.kind === "saved" && !dirty ? (
               <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-teal-deep">
                 <CheckCircle2Icon className="size-4" aria-hidden />
-                {status.message ?? (hidden ? "Saved. It stays hidden until you show it." : "Saved. It’s on the site now.")}
+                {status.message ?? (hidden ? "Saved. It stays hidden until you show it." : draft ? "Saved. The page is still a draft." : "Saved. It’s on the site now.")}
                 {!hidden && (
                   <a href={path} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
                     View it

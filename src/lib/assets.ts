@@ -26,6 +26,12 @@ export function findBrand(name: string): string | null {
   return file ? `/brand/${file.file}` : null
 }
 
+// The photo cut to 1200 x 630 as a JPEG, for links shared in a text or a post
+// (src/app/media/[file]/route.ts). Some apps still don't show WebP there.
+export function shareImage(ref: string): string | null {
+  return findPhoto(ref) ? `/media/${isUpload(ref) ? ref.slice("media:".length) : ref}.share.jpg` : null
+}
+
 // A small preview URL for the editor (the 384px width).
 export function thumbnail(ref: string): string | null {
   const src = findPhoto(ref)

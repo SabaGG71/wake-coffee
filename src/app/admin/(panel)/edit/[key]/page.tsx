@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation"
-import { getPaths, readLayoutForEditing, readSectionForEditing } from "@/cms/content"
+import { getPaths, readLayoutForEditing, readPages, readSectionForEditing } from "@/cms/content"
+import { linkOptions } from "@/cms/links"
 import { resolveHref } from "@/cms/paths"
-import { ITEM_LABELS, isLayoutPage, layoutItemOf } from "@/cms/layout"
+import { ITEM_LABELS, isHeaderKey, isLayoutPage, layoutItemOf } from "@/cms/layout"
 import { findSection } from "@/cms/sections"
 import { PAGES } from "@/cms/types"
 import { SectionEditor, type Visibility } from "@/components/admin/section-editor"
@@ -11,8 +12,11 @@ export default async function EditSection({ params }: { params: Promise<{ key: s
   const current = await readSectionForEditing(decodeURIComponent(key))
   if (!current) notFound()
   const { def, block } = current
-  const page = PAGES.find((p) => p.key === def.page)!
-  const paths = await getPaths()
+  const [paths, made] = await Promise.all([getPaths(), readPages()])
+  const custom = made.find((p) => p.key === def.page)
+  const title = custom?.name ?? PAGES.find((p) => p.key === def.page)?.title
+  if (!title) notFound()
+  const draft = custom?.status === "draft"
 
   // Sections that can be hidden: whether this one is, and under what name.
   const item = layoutItemOf(def.page, def.key)
@@ -32,14 +36,16 @@ export default async function EditSection({ params }: { params: Promise<{ key: s
       sectionKey={def.key}
       title={def.title}
       description={def.description}
-      path={resolveHref(def.path, paths)}
-      back={{ href: `/admin/pages/${page.key}`, label: page.title }}
+      path={draft ? `/admin/preview/${def.path}` : resolveHref(def.path, paths)}
+      back={{ href: `/admin/pages/${def.page}`, label: title }}
       fields={def.fields}
       initial={current.value}
       edited={current.edited}
       updatedAt={current.updatedAt}
-      block={Boolean(block)}
+      added={block ? "section" : isHeaderKey(def.key) ? "top" : null}
       visibility={visibility}
+      draft={draft}
+      links={linkOptions(made, def.page)}
     />
   )
 }

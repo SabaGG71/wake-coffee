@@ -15,6 +15,8 @@ import { Kitchen, Mission } from "@/components/menu/kitchen"
 import { QuoteDesk } from "@/components/quote/quote-desk"
 import { Moments } from "@/components/quote/moments"
 import { Block } from "@/components/blocks/block"
+import { PageTop } from "@/components/blocks/page-top"
+import { isHeaderKey } from "@/cms/layout"
 
 // Every section a page can show, by its layout id (src/cms/layout.ts).
 const BUILT_IN: Record<string, () => React.ReactNode | Promise<React.ReactNode>> = {
@@ -47,7 +49,7 @@ export function LayoutSlot({ id, fixed, hidden }: { id: string; fixed?: "top" | 
   const BuiltIn = BUILT_IN[id]
   return (
     <div data-layout-item={id} {...(fixed && { "data-layout-fixed": fixed })} {...(hidden && { "data-layout-hidden": "true" })} className="contents">
-      {BuiltIn ? <BuiltIn /> : <Block id={id} />}
+      {BuiltIn ? <BuiltIn /> : isHeaderKey(id) ? <PageTop id={id} /> : <Block id={id} />}
     </div>
   )
 }

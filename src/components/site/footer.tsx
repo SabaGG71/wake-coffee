@@ -1,19 +1,22 @@
 import Link from "next/link"
 import { Logo } from "@/components/logo"
 import { cms, cmsSection } from "@/cms/visual"
-import { getPaths, getSection } from "@/cms/content"
+import { getPaths, getPublishedPages, getSection } from "@/cms/content"
 import { getContact } from "@/cms/seo"
 import { siteNav } from "@/content/site"
 import { resolveHref } from "@/cms/paths"
 
 export async function Footer() {
   const paths = await getPaths()
-  const [footer, contact, packages] = await Promise.all([
+  const [footer, contact, packages, pages] = await Promise.all([
     getSection("settings.footer"),
     getContact(),
     getSection("home.packages"),
+    getPublishedPages(),
   ])
   const nav = siteNav(packages.show).map((item) => ({ ...item, href: resolveHref(item.href, paths) }))
+  // Pages made in the editor with "Link to it in the footer" on.
+  const made = pages.filter((page) => page.footer).map((page) => ({ label: page.name, href: `/${page.slug}` }))
   return (
     <footer {...cmsSection("settings.footer")} className="bg-pine text-white">
       <div className="shell py-16 lg:py-20">
@@ -27,7 +30,7 @@ export async function Footer() {
           <div>
             <p className="eyebrow text-seafoam!">Explore</p>
             <ul className="mt-4 space-y-3">
-              {[...nav, { label: "Get a quote", href: paths.quote }].map((item) => (
+              {[...nav, ...made, { label: "Get a quote", href: paths.quote }].map((item) => (
                 <li key={item.href}>
                   <Link href={item.href} className="text-white/85 hover:text-white">
                     {item.label}

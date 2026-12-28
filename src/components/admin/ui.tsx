@@ -51,14 +51,11 @@ export function PageHeader({
   )
 }
 
-export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "edited"; children: React.ReactNode }) {
+const badges = { neutral: "bg-[#f0eee9] text-slate", edited: "bg-mint text-teal-deep", draft: "bg-[#fdf7e1] text-[#7a5c07] ring-1 ring-[#ecd58c]" }
+
+export function Badge({ tone = "neutral", children }: { tone?: keyof typeof badges; children: React.ReactNode }) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
-        tone === "edited" ? "bg-mint text-teal-deep" : "bg-[#f0eee9] text-slate",
-      )}
-    >
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium", badges[tone])}>
       {tone === "edited" && <span className="size-1.5 rounded-full bg-teal" aria-hidden />}
       {children}
     </span>

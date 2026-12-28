@@ -8,18 +8,21 @@ import { cn } from "@/lib/utils"
 import { findPhoto } from "@/lib/assets"
 import { findSection } from "@/cms/sections"
 import { defFor, type BlockTypeKey } from "@/cms/blocks"
-import { ITEM_LABELS, LAYOUTS, isBlockKey, layoutItemOf, type LayoutItem, type LayoutPage } from "@/cms/layout"
+import { ITEM_LABELS, isBlockKey, isCustomPage, isHeaderKey, layoutItemOf, layoutOf, type LayoutItem, type LayoutPage } from "@/cms/layout"
+import { linkOptions } from "@/cms/links"
+import type { PageInfo } from "@/cms/pages"
 import { PALETTE, colorValue, normalizeHex, paletteHex } from "@/cms/palette"
 import { toDoc } from "@/cms/rich"
 import type { Field, ImageValue, Rich, RichNode, SectionDef } from "@/cms/types"
 import { fieldAt, getAt, parseMark, setAt } from "@/cms/visual"
 import { createBlock, deleteBlock, loadLayout, loadSection, saveLayout, saveSection } from "@/app/admin/actions"
-import { FieldControl, emptyValue } from "@/components/admin/fields"
+import { FieldControl, LinkOptions, emptyValue } from "@/components/admin/fields"
 import { PhotoPicker } from "@/components/admin/photo-picker"
 import { SectionTypes } from "@/components/admin/section-types"
 import { btn } from "@/components/admin/ui"
 
-const PAGES: { path: string; label: string; page: LayoutPage }[] = [
+type Tab = { path: string; label: string; page: LayoutPage; draft?: boolean }
+const BUILT_IN: Tab[] = [
   { path: "/", label: "Home", page: "home" },
   { path: "/menu", label: "Menu", page: "menu" },
   { path: "/quote", label: "Quote", page: "quote" },
@@ -33,7 +36,8 @@ const pageOfDoc = (doc: Document) => {
   const pathname = doc.location?.pathname
   if (!pathname) return null
   const p = pathname.replace(/^\/admin\/preview/, "") || "/"
-  return PAGES.find((x) => x.path === p)?.page ?? null
+  const key = p.slice(1)
+  return isCustomPage(key) ? key : (BUILT_IN.find((x) => x.path === p)?.page ?? null)
 }
 type Layouts = Partial<Record<LayoutPage, LayoutItem[]>>
 
@@ -197,10 +201,12 @@ const EDITOR_CSS = `
 .cms-sep { width: 1px; height: 18px; background: rgba(0,16,27,.12); margin: 0 2px; }
 `
 
-export function VisualEditor() {
+// `made` lists the pages made in the editor, drafts included.
+export function VisualEditor({ made }: { made: Pick<PageInfo, "key" | "name" | "status">[] }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const asked = useSearchParams().get("page")
-  const [path, setPath] = useState(() => (PAGES.some((p) => p.path === asked) ? asked! : "/"))
+  const tabs: Tab[] = [...BUILT_IN, ...made.map((p) => ({ path: `/${p.key}`, label: p.name, page: p.key, draft: p.status === "draft" }))]
+  const [path, setPath] = useState(() => (tabs.some((p) => p.path === asked) ? asked! : "/"))
   const [device, setDevice] = useState<"desktop" | "phone">("desktop")
   const [drafts, setDrafts] = useState<Drafts>({})
   const [baseline, setBaseline] = useState<Record<string, string>>({})
@@ -238,6 +244,7 @@ export function VisualEditor() {
     [layouts, layoutBase],
   )
   const changes = dirtyKeys.length + dirtyLayouts.length
+  const tab = tabs.find((p) => p.path === path)
 
   // What a key's fields are: a built-in section, or an added one (its type
   // comes from the draft, or from the page while the draft loads).
@@ -268,7 +275,7 @@ export function VisualEditor() {
   )
 
   const ensure = useCallback(async (key: string) => {
-    if (draftsRef.current[key] || loading.current.has(key) || (!findSection(key) && !isBlockKey(key))) return
+    if (draftsRef.current[key] || loading.current.has(key) || (!findSection(key) && !isBlockKey(key) && !isHeaderKey(key))) return
     loading.current.add(key)
     const result = await loadSection(key)
     loading.current.delete(key)
@@ -877,7 +884,7 @@ export function VisualEditor() {
       setLayoutBase((b) => ({ ...b, [page]: JSON.stringify(result.data.items) }))
     }
     setSaving(false)
-    setNotice({ kind: "ok", text: "Saved. It’s on the site now." })
+    setNotice({ kind: "ok", text: tab?.draft ? "Saved. The page is still a draft." : "Saved. It’s on the site now." })
     reload()
   }
 
@@ -892,8 +899,9 @@ export function VisualEditor() {
     reload()
   }
 
-  // A new section from a template goes in right below the chosen one,
-  // hidden, and opens for editing. It shows once it's switched on and saved.
+  // A new section from a template goes in right below the chosen one and opens
+  // for editing. It's hidden until it's switched on and saved, except on a page
+  // that is itself still a draft.
   const addSection = async (type: BlockTypeKey) => {
     if (!adding) return
     const { page, after } = adding
@@ -907,8 +915,9 @@ export function VisualEditor() {
     let next = stored
     if (current) {
       const rest = current.filter((item) => item.id !== id)
-      const at = after === LAYOUTS[page].top ? 0 : after ? rest.findIndex((item) => item.id === after) + 1 : rest.length
-      next = [...rest.slice(0, Math.max(0, at)), { id, hidden: true }, ...rest.slice(Math.max(0, at))]
+      const at = after === layoutOf(page).top ? 0 : after ? rest.findIndex((item) => item.id === after) + 1 : rest.length
+      const added = stored.find((item) => item.id === id) ?? { id, hidden: true }
+      next = [...rest.slice(0, Math.max(0, at)), added, ...rest.slice(Math.max(0, at))]
     }
     layoutsRef.current = { ...layoutsRef.current, [page]: next }
     setLayouts((l) => ({ ...l, [page]: next }))
@@ -944,7 +953,7 @@ export function VisualEditor() {
     setPath(next)
   }
 
-  const pageKey = PAGES.find((p) => p.path === path)?.page ?? "home"
+  const pageKey = tab?.page ?? "home"
   const panelDef = panel ? defFor(panel.key, drafts[panel.key]) : null
   const panelField: Field | null = panel?.path && panelDef ? fieldAt(panelDef.fields, panel.path) : null
   const panelDraft = panel ? drafts[panel.key] : undefined
@@ -970,7 +979,7 @@ export function VisualEditor() {
         </Link>
         <span className="h-6 w-px bg-ink/10" aria-hidden />
         <div className="inline-flex rounded-lg bg-[#f0eee9] p-1 text-sm font-medium" role="tablist" aria-label="Page">
-          {PAGES.map((p) => (
+          {BUILT_IN.map((p) => (
             <button
               key={p.path}
               type="button"
@@ -983,6 +992,38 @@ export function VisualEditor() {
             </button>
           ))}
         </div>
+        {made.length > 0 && (
+          <select
+            value={isCustomPage(tab?.page) ? path : ""}
+            onChange={(e) => switchPage(e.target.value)}
+            aria-label="Your pages"
+            className={cn(
+              "h-9 max-w-44 min-w-0 rounded-lg border bg-white px-2.5 text-sm font-medium outline-none focus-visible:border-teal focus-visible:ring-3 focus-visible:ring-teal/20",
+              isCustomPage(tab?.page) ? "border-teal text-ink" : "border-ink/15 text-slate",
+            )}
+          >
+            <option value="" disabled hidden>
+              Your pages
+            </option>
+            {tabs.slice(BUILT_IN.length).map((p) => (
+              <option key={p.path} value={p.path}>
+                {p.label}
+                {p.draft ? " (draft)" : ""}
+              </option>
+            ))}
+          </select>
+        )}
+        {tab?.draft && (
+          <Link
+            href={`/admin/pages/${tab.page}`}
+            onClick={(e) => {
+              if (changes && !window.confirm("You have changes that aren’t saved. Leave anyway?")) e.preventDefault()
+            }}
+            className="hidden h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#fdf7e1] px-3 text-sm font-medium text-[#7a5c07] ring-1 ring-[#ecd58c] hover:bg-[#faf0cc] sm:inline-flex"
+          >
+            Draft. <span className="underline underline-offset-2">Publish it</span>
+          </Link>
+        )}
         <p className="ml-2 hidden min-w-0 flex-1 items-center gap-2 text-sm text-slate xl:flex">
           <MousePointerClickIcon className="size-4 shrink-0 text-teal" aria-hidden />
           <span className="truncate">Click text or a photo to change it. Point at a section to move, hide or add one.</span>
@@ -1067,63 +1108,67 @@ export function VisualEditor() {
                 <XIcon className="size-5" />
               </button>
             </div>
-            <div key={`${panel.key}:${panel.path ?? ""}:${panelVersion}`} className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
-              {panelItem && panelLayout?.hidden && (
-                <div className="rounded-xl border border-[#ecd58c] bg-[#fdf7e1] p-4">
-                  <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-                    <EyeOffIcon className="size-4 text-[#8a6a0c]" aria-hidden /> Hidden from the site
+            <LinkOptions value={linkOptions(made, pageKey)}>
+              <div key={`${panel.key}:${panel.path ?? ""}:${panelVersion}`} className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+                {panelItem && panelLayout?.hidden && (
+                  <div className="rounded-xl border border-[#ecd58c] bg-[#fdf7e1] p-4">
+                    <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <EyeOffIcon className="size-4 text-[#8a6a0c]" aria-hidden /> Hidden from the site
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed text-slate">
+                      {isBlockKey(panel.key)
+                        ? tab?.draft
+                          ? "Press Show it, then Save, to bring it back."
+                          : "Fill it in on the page or here. Press Show it, then Save, and it goes live."
+                        : `Visitors don’t see “${panelItemName}”. Press Show it, then Save, to bring it back.`}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setItemHidden(pageKey, panelItem, false)}
+                      className={cn(btn.base, btn.primary, "mt-3 h-9")}
+                    >
+                      <EyeIcon className="size-4" aria-hidden /> Show it
+                    </button>
+                  </div>
+                )}
+                {!panelDraft || !panelDef ? (
+                  <p className="flex items-center gap-2 text-sm text-slate">
+                    <LoaderCircleIcon className="size-4 animate-spin" aria-hidden /> Loading…
                   </p>
-                  <p className="mt-1 text-sm leading-relaxed text-slate">
-                    {isBlockKey(panel.key)
-                      ? "Fill it in on the page or here. Press Show it, then Save, and it goes live."
-                      : `Visitors don’t see “${panelItemName}”. Press Show it, then Save, to bring it back.`}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setItemHidden(pageKey, panelItem, false)}
-                    className={cn(btn.base, btn.primary, "mt-3 h-9")}
-                  >
-                    <EyeIcon className="size-4" aria-hidden /> Show it
-                  </button>
-                </div>
-              )}
-              {!panelDraft || !panelDef ? (
-                <p className="flex items-center gap-2 text-sm text-slate">
-                  <LoaderCircleIcon className="size-4 animate-spin" aria-hidden /> Loading…
-                </p>
-              ) : panelField && panel.path ? (
-                <>
-                  <FieldControl field={panelField} value={getAt(panelDraft, panel.path)} onChange={(v) => setField(panel.key, panel.path!, v)} />
-                  <button type="button" onClick={() => setPanel({ key: panel.key })} className="text-sm font-medium text-teal-deep hover:underline">
-                    Show everything in “{panelDef.title}”
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p className="text-sm leading-relaxed text-slate">{panelDef.description}</p>
-                  {panelDef.fields.map((f) => (
-                    <FieldControl key={f.key} field={f} value={panelDraft[f.key]} onChange={(v) => setField(panel.key, f.key, v)} />
-                  ))}
-                  <p className="rounded-lg bg-[#f0eee9] px-3.5 py-2.5 text-xs leading-relaxed text-slate">
-                    Text and photos update on the page as you type. Added, removed or moved items show after you save.
-                  </p>
-                  {(panelItem && panelLayout && !panelLayout.hidden) || isBlockKey(panel.key) ? (
-                    <div className="flex flex-wrap gap-2 border-t border-ink/10 pt-5">
-                      {panelItem && panelLayout && !panelLayout.hidden && (
-                        <button type="button" onClick={() => setItemHidden(pageKey, panelItem, true)} className={cn(btn.base, btn.secondary, "h-9")}>
-                          <EyeOffIcon className="size-4" aria-hidden /> Hide from the site
-                        </button>
-                      )}
-                      {isBlockKey(panel.key) && (
-                        <button type="button" onClick={() => removeBlock(panel.key)} disabled={busy} className={cn(btn.base, btn.danger, "h-9")}>
-                          <Trash2Icon className="size-4" aria-hidden /> Delete section
-                        </button>
-                      )}
-                    </div>
-                  ) : null}
-                </>
-              )}
-            </div>
+                ) : panelField && panel.path ? (
+                  <>
+                    <FieldControl field={panelField} value={getAt(panelDraft, panel.path)} onChange={(v) => setField(panel.key, panel.path!, v)} />
+                    <button type="button" onClick={() => setPanel({ key: panel.key })} className="text-sm font-medium text-teal-deep hover:underline">
+                      Show everything in “{panelDef.title}”
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm leading-relaxed text-slate">{panelDef.description}</p>
+                    {panelDef.fields.map((f) => (
+                      <FieldControl key={f.key} field={f} value={panelDraft[f.key]} onChange={(v) => setField(panel.key, f.key, v)} />
+                    ))}
+                    <p className="rounded-lg bg-[#f0eee9] px-3.5 py-2.5 text-xs leading-relaxed text-slate">
+                      Text and photos update on the page as you type. Added, removed or moved items show after you save.
+                    </p>
+                    {(panelItem && panelLayout && !panelLayout.hidden) || isBlockKey(panel.key) ? (
+                      <div className="flex flex-wrap gap-2 border-t border-ink/10 pt-5">
+                        {panelItem && panelLayout && !panelLayout.hidden && (
+                          <button type="button" onClick={() => setItemHidden(pageKey, panelItem, true)} className={cn(btn.base, btn.secondary, "h-9")}>
+                            <EyeOffIcon className="size-4" aria-hidden /> Hide from the site
+                          </button>
+                        )}
+                        {isBlockKey(panel.key) && (
+                          <button type="button" onClick={() => removeBlock(panel.key)} disabled={busy} className={cn(btn.base, btn.danger, "h-9")}>
+                            <Trash2Icon className="size-4" aria-hidden /> Delete section
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            </LinkOptions>
           </aside>
         )}
       </div>
@@ -1149,7 +1194,7 @@ export function VisualEditor() {
         }}
       />
 
-      <SectionTypes open={Boolean(adding)} busy={busy} onClose={() => setAdding(null)} onPick={addSection} />
+      <SectionTypes open={Boolean(adding)} busy={busy} draft={tab?.draft} onClose={() => setAdding(null)} onPick={addSection} />
     </div>
   )
 }

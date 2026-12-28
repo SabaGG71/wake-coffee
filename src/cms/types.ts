@@ -34,6 +34,9 @@ type Base = { key: string; label: string; help?: string }
 export type Field =
   | (Base & { type: "text"; multiline?: boolean; placeholder?: string })
   | (Base & { type: "slug" })
+  // Where a button goes: a page of the site, or a page made in the editor
+  // (src/cms/links.ts).
+  | (Base & { type: "link" })
   | (Base & { type: "rich" })
   | (Base & { type: "image" })
   | (Base & { type: "select"; options: { value: string; label: string }[] })
@@ -42,7 +45,10 @@ export type Field =
   | (Base & { type: "list"; item: Field[]; itemName: string; titleKey?: string; max?: number })
   | (Base & { type: "table" })
 
-export type PageKey = "home" | "menu" | "quote" | "settings"
+// A page made in the editor: "page." and eight hex digits (src/cms/pages.ts).
+export type CustomPage = `page.${string}`
+export type BuiltInPage = "home" | "menu" | "quote"
+export type PageKey = BuiltInPage | "settings" | CustomPage
 
 export type SectionDef = {
   key: string
@@ -50,13 +56,14 @@ export type SectionDef = {
   title: string
   // One plain line for the client: what this is and where it shows.
   description: string
-  // Where "View on site" goes.
+  // Where "View on site" goes. For a section on a page made in the editor this
+  // starts with the page's key; resolveHref turns it into the address.
   path: string
   fields: Field[]
   defaults: Record<string, unknown>
 }
 
-export const PAGES: { key: PageKey; title: string; path: string; description: string }[] = [
+export const PAGES: { key: BuiltInPage | "settings"; title: string; path: string; description: string }[] = [
   { key: "home", title: "Home page", path: "/", description: "Everything on the main page, top to bottom." },
   { key: "menu", title: "Menu page", path: "/menu", description: "Drinks, food and the headings around them." },
   { key: "quote", title: "Quote page", path: "/quote", description: "The page with the quote form." },

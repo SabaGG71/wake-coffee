@@ -17,11 +17,14 @@ const ICONS = {
 export function SectionTypes({
   open,
   busy,
+  draft,
   onClose,
   onPick,
 }: {
   open: boolean
   busy?: boolean
+  // On a page that isn't published yet there's no need to start hidden.
+  draft?: boolean
   onClose: () => void
   onPick: (type: BlockTypeKey) => void
 }) {
@@ -40,7 +43,9 @@ export function SectionTypes({
         <div className="flex items-center justify-between border-b border-ink/10 px-5 py-4">
           <div>
             <h2 className="font-heading text-[1.0625rem] font-semibold text-ink">Add a section</h2>
-            <p className="mt-0.5 text-sm text-slate">It starts hidden, so you can fill it in before anyone sees it.</p>
+            <p className="mt-0.5 text-sm text-slate">
+              {draft ? "The page is a draft, so only you see it for now." : "It starts hidden, so you can fill it in before anyone sees it."}
+            </p>
           </div>
           <button type="button" onClick={onClose} className="inline-flex size-9 items-center justify-center rounded-lg hover:bg-[#f0eee9]" aria-label="Close">
             <XIcon className="size-5" />

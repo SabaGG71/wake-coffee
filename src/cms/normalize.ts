@@ -5,6 +5,7 @@ import { builtInPhotos } from "@/lib/assets"
 import { normalizeHex, paletteHex } from "@/cms/palette"
 import { fieldAt } from "@/cms/visual"
 import { slugify } from "@/cms/paths"
+import { DEFAULT_LINK, isLinkTarget } from "@/cms/links"
 
 const MAX_TEXT = 600
 const MAX_LONG_TEXT = 6000
@@ -94,6 +95,8 @@ export function cleanField(field: Field, value: unknown): unknown {
       return str(value, field.multiline ? MAX_LONG_TEXT : MAX_TEXT)
     case "slug":
       return slugify(str(value, 200))
+    case "link":
+      return isLinkTarget(value) ? value : DEFAULT_LINK
     case "rich":
       return cleanRich(value)
     case "image": {
