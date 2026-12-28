@@ -36,6 +36,11 @@ function sameBytes(a: Uint8Array, b: Uint8Array) {
   return diff === 0
 }
 
+// Where the login leads: to a page of the editor, whatever a link to it says.
+// A browser turns "/admin/..//other.site" into the address of another site.
+export const insideEditor = (path: unknown): string =>
+  typeof path === "string" && /^\/admin(\/[\w\-./]*)?$/.test(path) && !/\.\.|\/\//.test(path) && !path.startsWith("/admin/login") ? path : "/admin"
+
 export const authConfigured = () =>
   Boolean(process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD && (process.env.AUTH_SECRET?.length ?? 0) >= 32)
 

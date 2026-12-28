@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test"
+import robots from "@/app/robots"
+import { insideEditor } from "@/cms/auth"
 import { freeSlug, pageSlugProblem, previousPageSlugs, previousSlugs, resolveHref, slugProblem, slugify } from "@/cms/paths"
 
 const builtIn = { menu: "our-menu", quote: "quote" }
@@ -36,6 +38,21 @@ test("links follow a page to its address, or go to the quote page when it's gone
   expect(resolveHref("page.bbbbbbbb", paths)).toBe("/quote")
   expect(resolveHref("#quote", paths)).toBe("#quote")
   expect(resolveHref("https://example.com/menu", paths)).toBe("https://example.com/menu")
+})
+
+test("signing in leads to the editor, whatever the link to it says", () => {
+  for (const path of ["/admin", "/admin/edit/home.hero", "/admin/pages/page.1a2b3c4d/settings"]) expect(insideEditor(path)).toBe(path)
+  for (const path of ["https://x.test", "//x.test/admin", "/admin/..//x.test/admin/login", "/admin//x.test", "/admin/../menu", "/admin/login", "/administrator", null]) {
+    expect(insideEditor(path)).toBe("/admin")
+  }
+})
+
+test("Google stays out of the editor, and of nothing else", () => {
+  const { disallow } = robots().rules as { disallow: string[] }
+  // The way Google reads the lines: "$" is the end of the address.
+  const closed = (path: string) => disallow.some((line) => (line.endsWith("$") ? path === line.slice(0, -1) : path.startsWith(line)))
+  for (const path of ["/admin", "/admin/login", "/admin/pages/home"]) expect(closed(path)).toBe(true)
+  for (const path of ["/", "/menu", "/administrative-professionals-day", "/admin-day-coffee"]) expect(closed(path)).toBe(false)
 })
 
 test("old addresses are kept, except one that's in use again", () => {

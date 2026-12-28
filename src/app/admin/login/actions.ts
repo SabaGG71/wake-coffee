@@ -2,15 +2,9 @@
 
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
-import { SESSION_COOKIE, SESSION_SECONDS, authConfigured, checkCredentials, createSessionToken } from "@/cms/auth"
+import { SESSION_COOKIE, SESSION_SECONDS, authConfigured, checkCredentials, createSessionToken, insideEditor } from "@/cms/auth"
 
 export type LoginState = { error?: string }
-
-// Only paths inside the editor, so the login can't bounce anyone off the site.
-const safeNext = (value: unknown) =>
-  typeof value === "string" && /^\/admin(\/[\w\-./]*)?$/.test(value) && !value.startsWith("/admin/login")
-    ? value
-    : "/admin"
 
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
   if (!authConfigured()) {
@@ -30,5 +24,5 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     path: "/",
     maxAge: SESSION_SECONDS,
   })
-  redirect(safeNext(formData.get("next")))
+  redirect(insideEditor(formData.get("next")))
 }
