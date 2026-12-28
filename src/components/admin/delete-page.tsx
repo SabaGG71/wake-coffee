@@ -6,6 +6,7 @@ import { Trash2Icon } from "lucide-react"
 import { deletePage } from "@/app/admin/page-actions"
 import type { PageInfo } from "@/cms/pages"
 import { Dialog } from "@/components/admin/dialog"
+import { reach } from "@/components/admin/reach"
 import { btn } from "@/components/admin/ui"
 import { cn } from "@/lib/utils"
 
@@ -26,7 +27,7 @@ export function DeletePage({ page, onDeleted }: Props) {
 
   const remove = () =>
     start(async () => {
-      const result = await deletePage(page.key)
+      const result = await reach(deletePage(page.key))
       if (!result.ok) return setError(result.error)
       if (onDeleted) onDeleted()
       else router.push("/admin")

@@ -12,6 +12,7 @@ import { PAGE_FIELDS, checkBeforePublish, toPageInfo, type PageInfo } from "@/cm
 import { pageSlugProblem, previousPageSlugs, slugify } from "@/cms/paths"
 import { refreshSite } from "@/cms/refresh"
 import { sectionOf } from "@/cms/rows"
+import { onTop } from "@/cms/save"
 import { requireEditor } from "@/cms/session"
 import { buildPage, copyPage, isStarter } from "@/cms/starters"
 import type { CustomPage } from "@/cms/types"
@@ -71,7 +72,7 @@ export async function savePage(key: string, json: string): Promise<ActionResult<
     const stored = (await readPageRows(key))?.[key]
     if (!stored) return { ok: false, error: GONE }
     const before = toPageInfo(key, stored)
-    const input = cleanFields(Object.values(PAGE_FIELDS), JSON.parse(json)) as Record<string, unknown> & { name: string; slug: string }
+    const input = cleanFields(Object.values(PAGE_FIELDS), onTop(stored, JSON.parse(json))) as Record<string, unknown> & { name: string; slug: string }
     input.name = input.name.trim()
     if (!input.name) return { ok: false, error: "Give the page a name first." }
     const problem = await addressProblem(input.slug, key)

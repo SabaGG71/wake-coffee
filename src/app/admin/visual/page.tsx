@@ -2,6 +2,7 @@ import { Suspense } from "react"
 import type { Metadata } from "next"
 import { readRows } from "@/cms/content"
 import { requireEditor } from "@/cms/session"
+import { Fresh } from "@/components/admin/fresh"
 import { VisualEditor } from "@/components/admin/visual-editor"
 import { EditorShell } from "@/components/admin/ui"
 
@@ -16,9 +17,11 @@ async function Guarded() {
 export default function VisualPage() {
   return (
     <EditorShell>
-      <Suspense fallback={<div className="flex h-screen items-center justify-center text-sm text-slate">Opening the page…</div>}>
-        <Guarded />
-      </Suspense>
+      <Fresh>
+        <Suspense fallback={<div className="flex h-screen items-center justify-center text-sm text-slate">Opening the page…</div>}>
+          <Guarded />
+        </Suspense>
+      </Fresh>
     </EditorShell>
   )
 }

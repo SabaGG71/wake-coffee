@@ -4,12 +4,14 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useId, useMemo, useState, useTransition } from "react"
 import { CheckCircle2Icon, LoaderCircleIcon } from "lucide-react"
+import { edited } from "@/cms/draft"
 import { DESCRIPTION_MAX, PAGE_FIELDS, TITLE_MAX, pageDescription, pageTitle, type PageInfo, type PageInput } from "@/cms/pages"
 import { pageSlugProblem, type SlugPage } from "@/cms/paths"
 import type { CustomPage, ImageValue, Rich } from "@/cms/types"
 import { savePage, setPagePublished } from "@/app/admin/page-actions"
 import { DeletePage } from "@/components/admin/delete-page"
 import { FieldControl, SlugField, inputClass } from "@/components/admin/fields"
+import { reach } from "@/components/admin/reach"
 import { Card, SaveBar, btn } from "@/components/admin/ui"
 import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard"
 import { thumbnail } from "@/lib/assets"
@@ -102,20 +104,21 @@ export function PageSettings({ page, others, builtIn, host, intro, photo, schema
   const save = useCallback(() => {
     if (pending) return
     start(async () => {
-      const result = await savePage(page.key, JSON.stringify(value))
+      const result = await reach(savePage(page.key, JSON.stringify(edited(JSON.parse(saved), value))))
       if (!result.ok) return setStatus({ kind: "error", message: result.error })
       const next = inputOf(result.data.page)
-      setValue(next)
+      // What was typed meanwhile stays, unsaved.
+      setValue((now) => (now === value ? next : now))
       setSaved(JSON.stringify(next))
       setStatus({ kind: "saved", message: draft ? "Saved. The page is still a draft." : "Saved. It’s on the site now." })
       router.refresh()
     })
-  }, [draft, page.key, pending, router, value])
+  }, [draft, page.key, pending, router, saved, value])
 
   const unpublish = () => {
     if (!window.confirm(`Take “${page.name}” off the site? Its address stops working until you publish it again. Nothing on it is lost.`)) return
     start(async () => {
-      const result = await setPagePublished(page.key, false)
+      const result = await reach(setPagePublished(page.key, false))
       if (!result.ok) return setStatus({ kind: "error", message: result.error })
       router.push(`/admin/pages/${page.key}`)
       router.refresh()

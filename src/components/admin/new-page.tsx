@@ -10,6 +10,7 @@ import { freeSlug, pageSlugProblem, type SlugPage } from "@/cms/paths"
 import { STARTERS, isStarter, type StarterKey } from "@/cms/starters"
 import { createPage } from "@/app/admin/page-actions"
 import { SlugField, inputClass } from "@/components/admin/fields"
+import { reach } from "@/components/admin/reach"
 import { Card, btn } from "@/components/admin/ui"
 
 type Existing = Pick<PageInfo, "key" | "name" | "slug" | "status">
@@ -58,7 +59,7 @@ export function NewPage({ pages, builtIn, host, copy }: { pages: Existing[]; bui
   const submit = () =>
     start(async () => {
       setError("")
-      const result = await createPage({ from, name, slug })
+      const result = await reach(createPage({ from, name, slug }))
       if (!result.ok) return setError(result.error)
       router.push(`/admin/pages/${result.data.page}`)
       router.refresh()

@@ -3,14 +3,22 @@
 // so only what the fields describe gets in.
 import { defFor, isBlockType } from "@/cms/blocks"
 import { withChanges, type Changes } from "@/cms/draft"
-import { isBlockKey, isCustomPage, isHeaderKey, isLayoutPage, normalizeLayout, pageOfHeader } from "@/cms/layout"
+import { isBlockKey, isCustomPage, isHeaderKey, isLayoutPage, mergeOrder, normalizeLayout, pageOfHeader, type LayoutItem } from "@/cms/layout"
 import { cleanColors, cleanFields } from "@/cms/normalize"
 import { previousSlugs, slugProblem } from "@/cms/paths"
-import { blockIdsOf, pagesOf, type Rows } from "@/cms/rows"
+import { blockIdsOf, itemsOf, pagesOf, type Rows } from "@/cms/rows"
 import { findSection } from "@/cms/sections"
 import type { Row } from "@/cms/types"
 
 const LAYOUT = "layout."
+
+// A section as it's sent, on top of how it's stored now. Only the fields that
+// were changed count (`edited` in src/cms/draft.ts), so two people, or two
+// tabs, don't put each other's text back. Without a list of them, all do.
+export const onTop = (stored: Row | undefined, input: Row): Row =>
+  stored && Array.isArray(input._changed) ? { ...stored, ...Object.fromEntries(input._changed.map((field) => [field, input[field]])) } : input
+
+const listed = (value: unknown) => (Array.isArray(value) ? value : []).filter((item): item is LayoutItem => typeof item?.id === "string")
 
 function cleanRow(stored: Rows, key: string, input: Row): Row {
   const pageExists = (page: unknown) => isLayoutPage(page) && (!isCustomPage(page) || Boolean(stored[page]))
@@ -56,18 +64,19 @@ export function cleanChanges(stored: Rows, input: unknown): Changes {
   for (const [key, row] of Object.entries(input as Record<string, unknown>)) {
     if (row !== null && (typeof row !== "object" || Array.isArray(row))) throw new Error("Nothing to save.")
     if (key.startsWith(LAYOUT)) layouts.push([key, (row ?? {}) as Row])
-    else if (row) changes[key] = cleanRow(stored, key, row as Row)
+    else if (row) changes[key] = cleanRow(stored, key, onTop(stored[key], row as Row))
     // Built-in sections can be hidden, and a page goes from its own screen.
     else if (isBlockKey(key)) changes[key] = null
     else throw new Error("Only added sections can be deleted. Built-in ones can be hidden.")
   }
   // The order last: it can only name sections that will be there.
   const rows = withChanges(stored, changes)
-  for (const [key, { items }] of layouts) {
+  for (const [key, { items, was }] of layouts) {
     const page = key.slice(LAYOUT.length)
     if (!isLayoutPage(page)) throw new Error("That page has no sections to arrange.")
     if (isCustomPage(page) && !stored[page]) throw new Error("That page was deleted.")
-    changes[key] = { items: normalizeLayout(page, items, blockIdsOf(rows, page)) }
+    const order = Array.isArray(was) ? mergeOrder(listed(was), listed(items), itemsOf(stored, page)) : items
+    changes[key] = { items: normalizeLayout(page, order, blockIdsOf(rows, page)) }
   }
   return changes
 }

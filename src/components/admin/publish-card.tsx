@@ -7,6 +7,7 @@ import type { PublishCheck } from "@/cms/pages"
 import type { CustomPage } from "@/cms/types"
 import { setPagePublished } from "@/app/admin/page-actions"
 import { cn } from "@/lib/utils"
+import { reach } from "@/components/admin/reach"
 import { btn } from "@/components/admin/ui"
 
 // On a draft: what's left to do, and the button that puts the page on the site.
@@ -19,7 +20,7 @@ export function PublishCard({ page, name, check }: { page: CustomPage; name: str
     if (check.notes.length && !window.confirm(`Publish “${name}” now? You can still finish the points on the list afterwards.`)) return
     start(async () => {
       setError("")
-      const result = await setPagePublished(page, true)
+      const result = await reach(setPagePublished(page, true))
       if (!result.ok) return setError(result.error)
       router.refresh()
     })

@@ -55,6 +55,7 @@ import { FieldControl, LinkOptions, SectionPicture, emptyValue } from "@/compone
 import { READY } from "@/components/admin/live-page"
 import { openFrame, pageOfKey, type Editor, type PageFrame, type SectionAct } from "@/components/admin/page-frame"
 import { PhotoPicker } from "@/components/admin/photo-picker"
+import { reach } from "@/components/admin/reach"
 import { SectionFields, type FieldsTab } from "@/components/admin/section-fields"
 import { SectionLibrary } from "@/components/admin/section-library"
 import { btn } from "@/components/admin/ui"
@@ -201,10 +202,10 @@ export function VisualEditor({ rows: stored }: { rows: Rows }) {
   // ---- Saving ----------------------------------------------------------------------
 
   const save = useCallback(async () => {
+    const now = latest.current.rows
     const sent = unsaved(latest.current)
     if (saving || !Object.keys(sent).length) return
     // Example text doesn't go live unnoticed.
-    const now = latest.current.rows
     const unfinished = Object.entries(sent).find(([key, row]) => {
       if (!row || !isBlockKey(key) || !hasSample(row)) return false
       const on = row.page as LayoutPage
@@ -217,9 +218,9 @@ export function VisualEditor({ rows: stored }: { rows: Rows }) {
     }
     setSaving(true)
     setNotice(null)
-    const result = await saveChanges(JSON.stringify(sent)).catch(() => ({ ok: false as const, error: "It didn’t save. Check your connection and try again." }))
+    const result = await reach(saveChanges(JSON.stringify(sent)))
     setSaving(false)
-    if (result.ok) update(afterSave(latest.current, sent, result.data))
+    if (result.ok) update(afterSave(latest.current, now, result.data))
     setNotice(result.ok ? { kind: "ok", text: tab.draft ? "Saved. The page is still a draft." : "Saved. It’s on the site now." } : { kind: "error", text: result.error })
   }, [saving, tab.draft, update])
 

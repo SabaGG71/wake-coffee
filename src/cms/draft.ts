@@ -3,7 +3,7 @@
 // through before anything is saved. Pure functions: the page is drawn from the
 // rows they return, and a save sends only what's different.
 import { COPIED, defFor, partsOf } from "@/cms/blocks"
-import { isBlockKey, isCustomPage, layoutKey, layoutOf, type LayoutItem, type LayoutPage } from "@/cms/layout"
+import { isBlockKey, isCustomPage, layoutKey, layoutOf, mergeOrder, type LayoutItem, type LayoutPage } from "@/cms/layout"
 import { DEFAULT_LINK, FORM_LINK } from "@/cms/links"
 import { itemsOf, sectionOf, type Rows } from "@/cms/rows"
 import type { SectionKey } from "@/cms/sections"
@@ -144,21 +144,40 @@ export function redo(draft: Draft): Draft {
   return rows ? { ...draft, rows, past: [...draft.past, draft.rows], future, last: undefined } : draft
 }
 
-const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
+const same = (a: unknown, b: unknown) => a === b || (typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b))
+
+const changedFields = (before: Row, now: Row) => [...new Set([...Object.keys(before), ...Object.keys(now)])].filter((field) => !same(before[field], now[field]))
+
+// What a save sends for a section: all of it, and which fields were changed.
+// Only those are stored, so what somebody else saved in it meanwhile stays
+// (src/cms/save.ts).
+export const edited = (before: Row, now: Row): Row => ({ ...now, _changed: changedFields(before, now) })
+
+const pageOfLayout = (key: string) => (key.startsWith("layout.") ? (key.slice("layout.".length) as LayoutPage) : null)
 
 // The keys of the rows that differ between two states. A section put back the
 // way it comes doesn't.
 export const differing = (a: Rows, b: Rows) =>
   [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => a[key] !== b[key] && !same(valueOf(a, key), valueOf(b, key)))
 
-export const unsaved = (draft: Draft): Changes => Object.fromEntries(differing(draft.saved, draft.rows).map((key) => [key, draft.rows[key] ?? null]))
+// Everything a save sends. A new section goes as it is, a deleted one as null,
+// and an order of sections says what it was before.
+export const unsaved = ({ saved, rows }: Draft): Changes =>
+  Object.fromEntries(
+    differing(saved, rows).map((key): [string, Row | null] => {
+      const page = pageOfLayout(key)
+      if (page) return [key, { items: itemsOf(rows, page), was: itemsOf(saved, page) }]
+      if (isBlockKey(key) && !(saved[key] && rows[key])) return [key, rows[key] ?? null]
+      return [key, edited(valueOf(saved, key), valueOf(rows, key))]
+    }),
+  )
 
 // How many things changed, the way a person counts: adding a section is one,
 // not a section and an order.
 export function countUnsaved(draft: Draft): number {
   return differing(draft.saved, draft.rows).filter((key) => {
-    if (!key.startsWith("layout.")) return true
-    const page = key.slice("layout.".length) as LayoutPage
+    const page = pageOfLayout(key)
+    if (!page) return true
     const before = itemsOf(draft.saved, page)
     const now = itemsOf(draft.rows, page)
     const inBoth = (items: LayoutItem[], other: LayoutItem[]) => items.filter(({ id }) => other.some((item) => item.id === id))
@@ -166,11 +185,24 @@ export function countUnsaved(draft: Draft): number {
   }).length
 }
 
-// After a save. `sent` is what went out, `stored` how the database has it now.
-// Whatever was typed meanwhile stays, unsaved.
-export function afterSave(draft: Draft, sent: Changes, stored: Changes): Draft {
-  const untouched = Object.fromEntries(Object.entries(stored).filter(([key]) => (draft.rows[key] ?? null) === sent[key]))
-  return { ...draft, saved: withChanges(draft.saved, stored), rows: withChanges(draft.rows, untouched), last: undefined }
+// After a save. `sent` is how everything was when it went out, `stored` how the
+// database has the sections in it now. Whatever was typed meanwhile stays,
+// unsaved. The steps back go along, so they only take back what was done here.
+export function afterSave(draft: Draft, sent: Rows, stored: Changes): Draft {
+  const onTop = (rows: Rows): Rows => {
+    const next = Object.entries(stored).flatMap(([key, row]): [string, Row | null][] => {
+      if (same(rows[key], sent[key])) return [[key, row]]
+      // A section that wasn't there yet, or was deleted, stays that way.
+      if (!row || (isBlockKey(key) && !rows[key])) return []
+      const page = pageOfLayout(key)
+      if (page) return [[key, { items: mergeOrder(itemsOf(sent, page), itemsOf(rows, page), row.items as LayoutItem[]) }]]
+      const [before, now] = [valueOf(sent, key), valueOf(rows, key)]
+      const own = changedFields(before, now)
+      return [[key, { ...without(row, ...own), ...Object.fromEntries(own.flatMap((field) => (field in now ? [[field, now[field]]] : []))) }]]
+    })
+    return withChanges(rows, Object.fromEntries(next))
+  }
+  return { ...draft, saved: withChanges(draft.saved, stored), rows: onTop(draft.rows), past: draft.past.map(onTop), future: draft.future.map(onTop), last: undefined }
 }
 
 // Back to what's saved. A step like any other, so it can be undone too.

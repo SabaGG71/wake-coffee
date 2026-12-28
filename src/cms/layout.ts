@@ -97,3 +97,26 @@ export function normalizeLayout(page: LayoutPage, input: unknown, blocks: Iterab
   for (const id of blockIds) if (!seen.has(id)) out.push({ id, hidden: true })
   return out
 }
+
+// An order somebody saves, on top of the one that's stored by then. `was` is
+// what they started from. Everything they moved, showed, hid, added or took out
+// counts, and the rest stays as it's stored: a section somebody else added
+// meanwhile isn't hidden, and one that was hidden doesn't come back.
+export function mergeOrder(was: LayoutItem[], mine: LayoutItem[], stored: LayoutItem[]): LayoutItem[] {
+  const find = (items: LayoutItem[], id: string) => items.find((item) => item.id === id)
+  const both = (items: LayoutItem[], other: LayoutItem[]) => items.flatMap(({ id }) => (find(other, id) ? [id] : [])).join()
+  const moved = both(was, mine) !== both(mine, was)
+  const [order, other] = moved ? [mine, stored] : [stored, mine]
+  const out = order.filter(({ id }) => find(mine, id) || !find(was, id)).map(({ id }) => id)
+  // What only the other one has goes behind the section it follows there.
+  other.forEach(({ id }, i) => {
+    if (out.includes(id) || find(was, id)) return
+    const before = other.slice(0, i).findLast((item) => out.includes(item.id))
+    out.splice(before ? out.indexOf(before.id) + 1 : 0, 0, id)
+  })
+  return out.map((id) => {
+    const [before, now, own] = [find(was, id), find(stored, id), find(mine, id)]
+    const theirs = own && (!now || !before || Boolean(own.hidden) !== Boolean(before.hidden))
+    return (theirs ? own : now)?.hidden ? { id, hidden: true } : { id }
+  })
+}

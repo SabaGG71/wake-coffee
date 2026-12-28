@@ -10,6 +10,7 @@ import { isCustomPage, layoutKey, type LayoutItem, type LayoutPage } from "@/cms
 import type { Rows } from "@/cms/rows"
 import type { Row } from "@/cms/types"
 import { copyBlock, createBlock, deleteBlock, saveChanges } from "@/app/admin/actions"
+import { reach } from "@/components/admin/reach"
 import { SectionLibrary } from "@/components/admin/section-library"
 import { Badge, Card, SaveBar, btn } from "@/components/admin/ui"
 import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard"
@@ -81,7 +82,7 @@ export function LayoutEditor({
   }
   // Keeps any unsaved order first, so nothing is lost on the way.
   const saveOrder = async () => {
-    const result = await saveChanges(JSON.stringify({ [layoutKey(page)]: { items } }))
+    const result = await reach(saveChanges(JSON.stringify({ [layoutKey(page)]: { items, was: JSON.parse(saved) } })))
     if (!result.ok) failed(result.error)
     return result.ok && (result.data[layoutKey(page)]!.items as LayoutItem[])
   }
@@ -95,7 +96,7 @@ export function LayoutEditor({
   const add = (row: Row) =>
     start(async () => {
       if (dirty && !(await saveOrder())) return
-      const result = await createBlock(page, row)
+      const result = await reach(createBlock(page, row))
       if (result.ok) router.push(`/admin/edit/${result.data.id}`)
       else failed(result.error)
     })
@@ -103,7 +104,7 @@ export function LayoutEditor({
   const copy = (id: string) =>
     start(async () => {
       if (dirty && !(await saveOrder())) return
-      const result = await copyBlock(page, id)
+      const result = await reach(copyBlock(page, id))
       if (result.ok) settle(result.data.items, draft ? "Duplicated, right below it." : "Duplicated, right below it. The copy is hidden until you show it.")
       else failed(result.error)
     })
@@ -112,7 +113,7 @@ export function LayoutEditor({
     if (!window.confirm(`Delete “${rows[id]?.title}”? This can’t be undone.`)) return
     start(async () => {
       if (dirty && !(await saveOrder())) return
-      const result = await deleteBlock(id)
+      const result = await reach(deleteBlock(id))
       if (result.ok) settle(result.data.items, "Section deleted.")
       else failed(result.error)
     })

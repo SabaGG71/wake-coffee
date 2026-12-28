@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState, useTransition } from "react"
 import { CheckCircle2Icon, ExternalLinkIcon, EyeIcon, EyeOffIcon, LoaderCircleIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { setField } from "@/cms/draft"
+import { edited as withEdits, setField } from "@/cms/draft"
 import { layoutItemOf } from "@/cms/layout"
 import type { LinkOption } from "@/cms/links"
 import { siteOf, type Rows } from "@/cms/rows"
@@ -13,6 +13,7 @@ import type { Field, Row } from "@/cms/types"
 import { deleteBlock, resetSection, saveChanges, setSectionVisible } from "@/app/admin/actions"
 import { LinkOptions, SectionPicture } from "@/components/admin/fields"
 import { Miniature } from "@/components/admin/miniature"
+import { reach } from "@/components/admin/reach"
 import { SectionFields, type FieldsTab } from "@/components/admin/section-fields"
 import { SectionView } from "@/components/page-view"
 import { Card, SaveBar, btn, timeAgo } from "@/components/admin/ui"
@@ -66,7 +67,7 @@ export function SectionEditor({ sectionKey, page, rows, title, description, path
   const picture = (with_: Row) => <SectionView rows={{ ...rows, [sectionKey]: { ...value, ...with_ } }} id={layoutItemOf(page, sectionKey) ?? sectionKey} site={site} />
   const store = async () => {
     const json = JSON.stringify(value)
-    const result = await saveChanges(JSON.stringify({ [sectionKey]: value }))
+    const result = await reach(saveChanges(JSON.stringify({ [sectionKey]: withEdits(JSON.parse(saved), value) })))
     if (result.ok) {
       setSaved(json)
       setMeta({ edited: true, updatedAt: new Date().toISOString() })
@@ -90,7 +91,7 @@ export function SectionEditor({ sectionKey, page, rows, title, description, path
   const reset = () => {
     if (!window.confirm("Bring back the original text and photos for this part? Your changes to it will be removed.")) return
     start(async () => {
-      const result = await resetSection(sectionKey)
+      const result = await reach(resetSection(sectionKey))
       if (result.ok) {
         setValue(result.data.value)
         setSaved(JSON.stringify(result.data.value))
@@ -108,7 +109,7 @@ export function SectionEditor({ sectionKey, page, rows, title, description, path
     if (!visibility) return
     start(async () => {
       if (visible && dirty && !(await store())) return
-      const result = await setSectionVisible(visibility.page, visibility.item, visible)
+      const result = await reach(setSectionVisible(visibility.page, visibility.item, visible))
       if (result.ok) {
         setHidden(!visible)
         setStatus({ kind: "saved", message: !visible ? "Hidden. Visitors don’t see it, and your text is kept." : draft ? "Shown. The page is still a draft." : "It’s on the site now." })
@@ -121,7 +122,7 @@ export function SectionEditor({ sectionKey, page, rows, title, description, path
   const remove = () => {
     if (!window.confirm("Delete this section? Its text and photo choices go with it. This can’t be undone.")) return
     start(async () => {
-      const result = await deleteBlock(sectionKey)
+      const result = await reach(deleteBlock(sectionKey))
       if (result.ok) router.push(back.href)
       else setStatus({ kind: "error", message: result.error })
     })

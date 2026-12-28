@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { builtInPhotos, thumbnail } from "@/lib/assets"
 import { deletePhoto, updatePhotoAlt } from "@/app/admin/actions"
 import type { MediaItem } from "@/cms/media"
+import { reach } from "@/components/admin/reach"
 import { uploadImage } from "@/components/admin/upload"
 import { Card, btn, timeAgo } from "@/components/admin/ui"
 
@@ -18,7 +19,7 @@ function UploadCard({ item, onRemoved }: { item: MediaItem; onRemoved: () => voi
   const saveAlt = async () => {
     if (alt === savedAlt) return
     setState("saving")
-    const r = await updatePhotoAlt(item.id, alt)
+    const r = await reach(updatePhotoAlt(item.id, alt))
     if (r.ok) {
       setSavedAlt(alt)
       setState("saved")
@@ -29,14 +30,14 @@ function UploadCard({ item, onRemoved }: { item: MediaItem; onRemoved: () => voi
   const remove = async () => {
     if (!window.confirm("Delete this photo?")) return
     setDeleting(true)
-    let r = await deletePhoto(item.id)
+    let r = await reach(deletePhoto(item.id))
     if (r.ok && r.data.usedIn.length) {
       const where = r.data.usedIn.join(", ")
       if (!window.confirm(`This photo is used in: ${where}. Those places will have no photo until you pick a new one. Delete it anyway?`)) {
         setDeleting(false)
         return
       }
-      r = await deletePhoto(item.id, true)
+      r = await reach(deletePhoto(item.id, true))
     }
     if (r.ok) onRemoved()
     else {

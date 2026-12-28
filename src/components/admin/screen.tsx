@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { requireEditor } from "@/cms/session"
+import { Fresh } from "@/components/admin/fresh"
 
 async function Guard({ children }: { children: React.ReactNode }) {
   await requireEditor()
@@ -12,9 +13,11 @@ async function Guard({ children }: { children: React.ReactNode }) {
 // that something is loading, or check who's signed in.
 export function Screen({ waiting = <Waiting />, children }: { waiting?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Suspense fallback={waiting}>
-      <Guard>{children}</Guard>
-    </Suspense>
+    <Fresh>
+      <Suspense fallback={waiting}>
+        <Guard>{children}</Guard>
+      </Suspense>
+    </Fresh>
   )
 }
 

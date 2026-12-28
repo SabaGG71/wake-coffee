@@ -1,6 +1,7 @@
 "use client"
 
 import { uploadPhoto } from "@/app/admin/actions"
+import { reach } from "@/components/admin/reach"
 
 const MAX_SIDE = 2400
 
@@ -38,7 +39,7 @@ export async function uploadImage(file: File, alt = "") {
   const name = file.name.replace(/\.[a-z0-9]+$/i, "") + (blob === file ? "" : ".jpg")
   form.append("file", new File([blob], name || "photo.jpg", { type: blob.type || file.type }))
   form.append("alt", alt)
-  const result = await uploadPhoto(form)
+  const result = await reach(uploadPhoto(form))
   if (!result.ok) throw new Error(result.error)
   return result.data
 }

@@ -7,6 +7,7 @@ import { builtInPhotos, thumbnail } from "@/lib/assets"
 import { listPhotos } from "@/app/admin/actions"
 import type { MediaItem } from "@/cms/media"
 import { moveWithArrows } from "@/components/admin/arrows"
+import { reach } from "@/components/admin/reach"
 import { uploadImage } from "@/components/admin/upload"
 import { btn } from "@/components/admin/ui"
 
@@ -32,7 +33,7 @@ export function PhotoPicker({
 
   useEffect(() => {
     if (!open) return
-    listPhotos().then((r) => {
+    reach(listPhotos()).then((r) => {
       if (r.ok) {
         setUploads(r.data)
         if (r.data.length) setTab((t) => (current.startsWith("media:") ? "uploads" : t))
