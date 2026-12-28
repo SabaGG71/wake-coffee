@@ -243,6 +243,65 @@ test("a section's own screen has its designs too, and shows how it looks", async
   await expect(page.getByRole("button", { name: "Duplicate “Text and photo”" })).toHaveCount(2)
 })
 
+test("designs and colors can be picked with the keyboard alone", async ({ page }) => {
+  await makePage(page, "A service")
+  await page.getByRole("link", { name: "Text and photo" }).first().click()
+  const picked = (name: string) => page.getByRole("radiogroup", { name, exact: true }).getByRole("radio", { checked: true })
+  await page.getByRole("tab", { name: "Content" }).focus()
+  await page.keyboard.press("ArrowRight")
+  await expect(page.getByRole("tab", { name: "Design" })).toBeFocused()
+  await expect(page.getByRole("tab", { name: "Design" })).toHaveAttribute("aria-selected", "true")
+
+  // One Tab for the whole group, arrows inside it.
+  await page.keyboard.press("Tab")
+  const first = await picked("Design").getAttribute("aria-label")
+  await expect(picked("Design")).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await expect(picked("Design")).toBeFocused()
+  expect(await picked("Design").getAttribute("aria-label")).not.toBe(first)
+  await page.keyboard.press("ArrowLeft")
+  await expect(picked("Design")).toHaveAttribute("aria-label", first!)
+  await picked("Background").focus()
+  const color = await picked("Background").getAttribute("aria-label")
+  await page.keyboard.press("ArrowDown")
+  await expect(picked("Background")).not.toHaveAttribute("aria-label", color!)
+  await expect(page.getByRole("button", { name: "Save changes" })).toBeEnabled()
+})
+
+test("a page can be edited on a phone", async ({ page }) => {
+  const made = await makePage(page, "A service")
+  await page.setViewportSize({ width: 390, height: 844 })
+  const frame = await openOnPage(page, made)
+  const button = page.getByRole("button", { name: "Save changes" })
+  await expect(button).toBeInViewport({ ratio: 1 })
+  const line = frame.locator('h1 [data-cms-kind="text"]').first()
+
+  // Into a line and out again: nothing to undo.
+  await line.click()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled()
+  await line.click()
+  await page.keyboard.press("ControlOrMeta+a")
+  await page.keyboard.type("Typed on a phone")
+  await save(page, DRAFT)
+  await page.getByRole("button", { name: "Close the message" }).click()
+  await expect(page.getByText(DRAFT)).toHaveCount(0)
+
+  // Every page is in the one list.
+  await page.getByRole("combobox", { name: "Page", exact: true }).selectOption({ label: "Menu" })
+  await expect(frame.getByRole("heading", { level: 1 })).toContainText("Coffee and food")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await page.goto(`/admin/pages/${made.key}`)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+
+  // The way out of the library stays on the screen.
+  await page.getByRole("button", { name: "Add a section" }).click()
+  const library = page.getByRole("dialog", { name: "Add a section" })
+  await library.getByRole("navigation").getByRole("button", { name: "Reviews" }).click()
+  await expect(library.getByRole("heading", { name: "Reviews" })).toBeInViewport()
+  await expect(library.getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 })
+})
+
 test("a new page can start as a copy of the home page", async ({ page, visitor }) => {
   await page.goto("/admin/pages/home")
   await page.getByRole("link", { name: "Copy", exact: true }).click()

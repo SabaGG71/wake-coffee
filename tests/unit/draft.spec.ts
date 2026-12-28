@@ -77,6 +77,20 @@ test("undo and redo take one step at a time, and typing in one field is one step
   expect(title(undo(discard(draft)))).toBe("Abc")
 })
 
+test("a click into a field and out again isn't a step", () => {
+  const title = (value: string) => ({ "home.gallery": setField(valueOf({}, "home.gallery"), "title", value) })
+  const start = change(startDraft({}), title("Typed"))
+  expect(change(start, title("Typed"))).toBe(start)
+  expect(change(start, {})).toBe(start)
+  // The first section can't go higher.
+  expect(change(start, moveSection(start.rows, "home", ids(start.rows)[0], -1))).toBe(start)
+  // What could be redone still can.
+  const back = undo(start)
+  expect(change(back, title(sectionOf(back.rows, "home.gallery").title)).future).toHaveLength(1)
+  // A color is a change.
+  expect(change(start, { "home.gallery": setColor(valueOf(start.rows, "home.gallery"), "title", "#0a6b60") }).past).toHaveLength(2)
+})
+
 test("unsaved changes are counted the way a person would", () => {
   const start = startDraft({})
   const added = change(start, addSection({}, "home", statement, "home.family", false).changes)

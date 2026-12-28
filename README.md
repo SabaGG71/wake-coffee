@@ -42,30 +42,38 @@ GitHub runs all three on every push (`.github/workflows/checks.yml`). When a tes
 
 ## Site editor (/admin)
 
-The client edits every text and photo on the site at `/admin` (one login), and can add pages:
+The client edits every text, photo and design on the site at `/admin` (one login), and can add sections and pages:
 
-- **Edit on the page** (`/admin/visual`): the site in a frame (`/admin/preview`, the same pages plus the hidden sections, marked). Click text and type, click a photo to swap it, click a section's empty space for its full form in a side panel. Pointing at a section shows its toolbar: edit, move up or down, hide or show, add a section below. One Save for everything.
-- **New pages** (`/admin/pages/new`): the client makes a page for a service or an event type, fills it in as a draft and publishes it. See "Pages made in the editor" below.
-- **Forms** (`/admin/pages/home` and so on): each page's sections in order, with arrows to move them, Hide/Show, and "Add a section". Every part opens as a form with rich text (Tiptap: bold, italic, links, lists, colors), photo picker, lists that can be added to and reordered, and the package comparison table.
+- **Edit on the page** (`/admin/visual`): the page in a frame (`/admin/preview`), with the hidden sections in it, marked. Click text and type, click a photo to swap it, click a section's empty space for its content and design in a side panel. Pointing at a section shows its toolbar: edit, move up or down, duplicate, hide or show, delete, add a section below. Every change shows at once, Undo and Redo step through them, and one Save puts them all on the site.
+- **Add a section**: about forty ready sections as pictures of the real thing, plus the designs for the top of the page.
+- **New pages** (`/admin/pages/new`): the client makes a page from a ready layout or copies any page, fills it in as a draft and publishes it. See "Pages made in the editor" below.
+- **Forms** (`/admin/pages/home` and so on): each page's sections in order, with arrows to move them, Hide/Show, Duplicate, and "Add a section". Every part opens as a form with rich text (Tiptap: bold, italic, links, lists, colors), a photo picker, lists that can be added to and reordered, and the package comparison table.
 
 How it fits together:
 
-- `src/cms/sections.ts`: every editable section, its fields and its defaults (today's copy from `src/content`). To make something new editable, add a field there and read it in the component with `getSection("key")`.
-- `src/cms/content.ts`: one cached query for all content (`"use cache"`, tag `cms`). Every save ends with `refreshSite()` (`src/cms/refresh.ts`), so the next visit shows the change. Only edited sections are stored; everything else falls back to the defaults, and the site still renders if the database is down or `DATABASE_URL` is missing.
-- `src/cms/normalize.ts`: every save is cleaned on the server against the section's fields (links limited to http(s), mailto, tel and site paths).
-- `src/db/schema.ts`: Drizzle tables `wake_content`, `wake_media`, `wake_media_files` (Neon Postgres). `npx drizzle-kit push` only ever touches `wake_*` tables.
-- Uploaded photos are shrunk in the browser, turned upright and saved by sharp in the same six widths as the built-in photos, stored in the database and served from `/media/<id>.w640.webp` with a one-year cache (no Vercel image optimizer).
-- `src/cms/visual.ts`: the `data-cms="section:path"` marks the page editor looks for. Components spread `cms(key, path)` on editable elements.
-- Text colors: the Wake palette (`src/cms/palette.ts`) plus any other color from the color picker or a typed hex code. In rich text, select words and pick a color in the toolbar (Tiptap color mark). On the page, click a line and use the color bar above it; those colors are stored per section in `_colors` and rendered as one small `<style>` block in the site layout, keyed on the same `data-cms` marks.
-- Photo lists (gallery, the quote page photos, a package's one or two photos) carry `data-cms-list`, so the page editor can add and remove photos in place.
-- Sections on a page: `src/cms/layout.ts` holds each page's order (stored as the row `layout.<page>`, hidden ones flagged). The first section of a page and the quote form at the end of the menu stay in place. `src/components/page-bodies.tsx` renders a page's sections in that order for the site and for the preview; `src/components/layout-slot.tsx` wraps each one in a `display: contents` div the page editor moves.
-- Added sections: `src/cms/blocks.ts` has six templates in the site's own look (text and photo, big statement, photo gallery, points, questions and answers, call to action), rendered by `src/components/blocks/block.tsx`. Each is stored as `block.<8 hex>` with its type and page, starts hidden, and can be deleted; built-in sections can only be hidden.
+- Everything is stored as rows (`src/db/schema.ts`, table `wake_content`: a key and its data). Only what was edited has a row. Everything else falls back to the defaults in code, and the site still renders if `DATABASE_URL` is missing.
+- `src/cms/content.ts` reads the rows: the site through one cached query (`"use cache"`, tag `cms`), the editor without a cache. Every save ends with `refreshSite()` (`src/cms/refresh.ts`), so the next visit shows the change.
+- `src/cms/rows.ts` turns rows into pages: what a section says, which sections a page has, where the pages are. `src/cms/draft.ts` is what the editor does to them (add, copy, move, hide, delete, undo). Both are pure functions, used on the server, in the browser and in the tests.
+- `src/components/page-view.tsx` draws a page from the rows. Sections get everything as props (`k` their key, `s` what they say, `site` the rest) and load nothing themselves, so the site on the server and the editor in the browser draw exactly the same thing. That's also how the pictures of ready sections are made.
+- `src/cms/sections.ts`: the site's own sections, their fields and defaults (today's copy from `src/content`). `src/cms/blocks.ts`: the sections that can be added, which are nine types of their own plus copies of the site's own ones. An added section is stored as `block.<8 hex>` with its type and page. It can be deleted. The site's own sections can only be hidden.
+- `src/cms/presets.ts`: the ready sections in "Add a section". Each one is a type with a design, colors and words to start from.
+- `src/cms/look.ts`: the fields under "Design" (background, heading size, room around, alignment, photo shape and so on). A field can depend on the chosen design (`when`).
+- `src/cms/surface.ts`: a background sets the color of the text, links and buttons on it, so they can be read on any color. `tests/unit/surface.spec.ts` checks that.
+- `src/cms/save.ts` and `src/cms/normalize.ts`: every save is checked and cleaned on the server against the section's fields (links limited to http(s), mailto, tel and site paths).
+- `src/cms/visual.ts`: the `data-cms="section:path"` marks the page editor looks for. Components spread `cms(key, path)` on editable elements. `src/components/admin/page-frame.ts` puts typing, photo buttons and the toolbar on the page in the frame.
+- Colors of single lines: the Wake palette (`src/cms/palette.ts`), the color picker or a typed hex code. On the page, click a line and use the color bar above it. They are stored per section in `_colors` and rendered as one small `<style>` block, keyed on the same `data-cms` marks. In rich text, select words and pick a color in the toolbar.
+- Photos: uploads are shrunk in the browser, turned upright and saved by sharp in the same six widths as the built-in photos, stored in the database and served from `/media/<id>.w640.webp` with a one-year cache (no Vercel image optimizer).
+- Order: `src/cms/layout.ts`, stored as the row `layout.<page>`, hidden sections flagged. The first section of a page and the quote form at the end of the menu stay in place.
 - Page addresses: Site settings → Page addresses renames the menu and quote pages (the home page stays `/`). `src/app/(site)/[page]/page.tsx` serves both at their current addresses; code links to plain `/menu` and `/quote` and runs them through `resolveHref` (`src/cms/paths.ts`), so every link follows. Pages made in the editor have their own address, set on their "Address and Google" screen. Addresses that are taken or that the site needs itself are refused (`pageSlugProblem` in the same file). An old address still opens its page, with the new one as the canonical link. It isn't a 308 because Next 16 caches a redirect from this route without its Location header. The first visit to an address the site hasn't served yet is streamed, so an unknown address is a noindex soft 404 once, then a real 404.
-- Login: `src/cms/auth.ts` (signed httpOnly cookie, 7 days), `src/proxy.ts` (signed-out visitors to `/admin/login`), and every page and Server Action checks the session again (`src/cms/session.ts`).
+- Login: `src/cms/auth.ts` (signed httpOnly cookie, 7 days), `src/proxy.ts` (signed-out visitors to `/admin/login`), and every screen (`src/components/admin/screen.tsx`) and Server Action checks the session again (`src/cms/session.ts`).
+- The editor shows a drawing of the quote form instead of the real one (`src/components/quote-form.tsx`), because FlashQuotes counts every time the form opens.
+- `npx drizzle-kit push` only ever touches `wake_*` tables.
+
+To add a field to a section: add it to the section in `sections.ts` or `blocks.ts` with a default, and use `s.<field>` in its component. To add a type of section: describe it in `blocks.ts`, draw it in `src/components/blocks`, list it in `page-view.tsx`, and give it a ready version in `presets.ts`.
 
 ### Pages made in the editor
 
-- A page starts from a ready layout (a service, an event type or blank: `src/cms/starters.ts`) or as a copy of another page made here. The home, menu and quote pages can't be copied, because their sections are written in code.
+- A page starts from a ready layout (a service, an event type or blank) or as a copy of any other page, the home, menu and quote pages too (`src/cms/starters.ts`). A copy is separate: changing one leaves the other as it is.
 - It is stored in `wake_content` like everything else, so a new page needs no database change: `page.<8 hex>` has its name, address, draft or published, and what Google sees (`src/cms/pages.ts`). `header.<same hex>` is the top of the page with the main heading. Its sections are ordinary `block.*` rows, and `layout.page.<hex>` keeps their order. The homepage's quote form always closes the page.
 - Server Actions: `src/app/admin/page-actions.ts`. Drafts are only visible in the editor (`/admin/preview/page.<hex>`). Edits to a published page go live on Save.
 - Buttons and links store the page's key, not its address, so they follow a rename. A button to a page that was deleted or unpublished goes to the quote page.

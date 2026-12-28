@@ -50,6 +50,7 @@ import { isBackground } from "@/cms/surface"
 import type { ImageValue, Row } from "@/cms/types"
 import { fieldAt, getAt } from "@/cms/visual"
 import { saveChanges } from "@/app/admin/actions"
+import { moveWithArrows } from "@/components/admin/arrows"
 import { FieldControl, LinkOptions, SectionPicture, emptyValue } from "@/components/admin/fields"
 import { READY } from "@/components/admin/live-page"
 import { openFrame, pageOfKey, type Editor, type PageFrame, type SectionAct } from "@/components/admin/page-frame"
@@ -308,6 +309,13 @@ export function VisualEditor({ rows: stored }: { rows: Rows }) {
     }
   }, [path])
 
+  // Good news goes away by itself. What went wrong stays until it's read.
+  useEffect(() => {
+    if (notice?.kind !== "ok") return
+    const timer = setTimeout(() => setNotice(null), 6000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
   // Every change shows on the page right away.
   useEffect(() => {
     site.current?.draw()
@@ -346,20 +354,50 @@ export function VisualEditor({ rows: stored }: { rows: Rows }) {
     if (changes && !window.confirm(LEAVE)) event.preventDefault()
   }
 
+  const pageSelect = (label: string, options: Tab[], className: string) => (
+    <select
+      value={options.some((t) => t.path === path) ? path : ""}
+      onChange={(e) => {
+        if (e.target.value !== NEW_PAGE) goTo(e.target.value)
+        else if (!changes || window.confirm(LEAVE)) router.push("/admin/pages/new")
+      }}
+      aria-label={label}
+      className={cn(
+        "h-9 min-w-0 rounded-lg border bg-white px-2.5 font-medium outline-none focus-visible:border-teal focus-visible:ring-3 focus-visible:ring-teal/20",
+        options.some((t) => t.path === path) ? "border-teal text-ink" : "border-ink/15 text-slate",
+        className,
+      )}
+    >
+      <option value="" disabled hidden>
+        {label}
+      </option>
+      {options.map((t) => (
+        <option key={t.path} value={t.path}>
+          {t.label}
+          {t.draft ? " (draft)" : ""}
+        </option>
+      ))}
+      <option value={NEW_PAGE}>New page…</option>
+    </select>
+  )
+
   return (
     <div className="flex h-dvh flex-col bg-[#e9e7e1]">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-ink/10 bg-white px-3 sm:px-4">
-        <Link href="/admin" onClick={guard} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-teal-deep hover:bg-mint">
-          <span aria-hidden>←</span> Editor
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-ink/10 bg-white px-3 sm:gap-3 sm:px-4">
+        <Link href="/admin" onClick={guard} aria-label="Editor" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-teal-deep hover:bg-mint">
+          <span aria-hidden>←</span> <span className="max-sm:hidden">Editor</span>
         </Link>
-        <span className="h-6 w-px bg-ink/10" aria-hidden />
-        <div className="inline-flex rounded-lg bg-[#f0eee9] p-1 text-sm font-medium" role="tablist" aria-label="Page">
-          {BUILT_IN.map((t) => (
+        <span className="h-6 w-px shrink-0 bg-ink/10 max-sm:hidden" aria-hidden />
+        {/* Every page in one list where there's no room for more. */}
+        {pageSelect("Page", tabs, "flex-1 text-sm sm:max-w-60 lg:hidden")}
+        <div className="hidden shrink-0 rounded-lg bg-[#f0eee9] p-1 text-sm font-medium lg:inline-flex" role="tablist" aria-label="Page" onKeyDown={moveWithArrows}>
+          {BUILT_IN.map((t, i) => (
             <button
               key={t.path}
               type="button"
               role="tab"
               aria-selected={path === t.path}
+              tabIndex={path === t.path || (isCustomPage(page) && !i) ? 0 : -1}
               onClick={() => path !== t.path && goTo(t.path)}
               className={cn("rounded-md px-3 py-1 transition-colors", path === t.path ? "bg-white text-ink shadow-sm" : "text-slate hover:text-ink")}
             >
@@ -367,34 +405,12 @@ export function VisualEditor({ rows: stored }: { rows: Rows }) {
             </button>
           ))}
         </div>
-        <select
-          value={isCustomPage(page) ? path : ""}
-          onChange={(e) => {
-            if (e.target.value !== NEW_PAGE) goTo(e.target.value)
-            else if (!changes || window.confirm(LEAVE)) router.push("/admin/pages/new")
-          }}
-          aria-label="Your pages"
-          className={cn(
-            "h-9 max-w-44 min-w-0 rounded-lg border bg-white px-2.5 text-sm font-medium outline-none focus-visible:border-teal focus-visible:ring-3 focus-visible:ring-teal/20",
-            isCustomPage(page) ? "border-teal text-ink" : "border-ink/15 text-slate",
-          )}
-        >
-          <option value="" disabled hidden>
-            Your pages
-          </option>
-          {tabs.slice(BUILT_IN.length).map((t) => (
-            <option key={t.path} value={t.path}>
-              {t.label}
-              {t.draft ? " (draft)" : ""}
-            </option>
-          ))}
-          <option value={NEW_PAGE}>New page…</option>
-        </select>
+        {pageSelect("Your pages", tabs.slice(BUILT_IN.length), "hidden max-w-44 text-sm lg:block")}
         {tab.draft && (
           <Link
             href={`/admin/pages/${page}`}
             onClick={guard}
-            className="hidden h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#fdf7e1] px-3 text-sm font-medium text-[#7a5c07] ring-1 ring-[#ecd58c] hover:bg-[#faf0cc] sm:inline-flex"
+            className="hidden h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#fdf7e1] px-3 text-sm font-medium text-[#7a5c07] ring-1 ring-[#ecd58c] hover:bg-[#faf0cc] lg:inline-flex"
           >
             Draft. <span className="underline underline-offset-2">Publish it</span>
           </Link>
@@ -450,33 +466,35 @@ export function VisualEditor({ rows: stored }: { rows: Rows }) {
               </button>
             ))}
           </div>
-          <span className="hidden text-sm whitespace-nowrap md:inline" role="status" aria-live="polite">
-            {saving ? (
-              <span className="inline-flex items-center gap-2 text-slate">
-                <LoaderCircleIcon className="size-4 animate-spin" aria-hidden /> Saving…
-              </span>
-            ) : notice?.kind === "error" ? (
-              <span className="text-[#b42318]">{notice.text}</span>
-            ) : notice ? (
-              <span className="inline-flex items-center gap-1.5 text-teal-deep">
-                <CheckCircle2Icon className="size-4" aria-hidden /> {notice.text}
-              </span>
-            ) : changes ? (
-              <span className="font-medium text-ink">
+          {changes > 0 && (
+            <>
+              <span className="hidden text-sm font-medium whitespace-nowrap text-ink xl:inline">
                 {changes} unsaved change{changes === 1 ? "" : "s"}
               </span>
-            ) : null}
-          </span>
-          {changes > 0 && (
-            <button type="button" onClick={() => step(discard)} disabled={saving} className={cn(btn.base, btn.secondary, "h-9 whitespace-nowrap")}>
-              Discard
-            </button>
+              <button type="button" onClick={() => step(discard)} disabled={saving} className={cn(btn.base, btn.secondary, "h-9 whitespace-nowrap max-sm:hidden")}>
+                Discard
+              </button>
+            </>
           )}
           <button type="button" onClick={save} disabled={!changes || saving} className={cn(btn.base, btn.primary, "h-9 whitespace-nowrap")}>
-            {saving ? "Saving…" : "Save changes"}
+            {saving && <LoaderCircleIcon className="size-4 animate-spin" aria-hidden />}
+            {saving ? "Saving…" : <>Save<span className="max-sm:sr-only"> changes</span></>}
           </button>
         </div>
       </header>
+
+      {/* What just happened, over the page. */}
+      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-4">
+        {notice && (
+          <div className={cn("pointer-events-auto flex max-w-md items-start gap-2.5 rounded-xl bg-white py-3 pr-2 pl-4 text-sm leading-6 font-medium shadow-lg ring-1 ring-ink/15", notice.kind === "error" ? "text-[#b42318]" : "text-teal-deep")}>
+            {notice.kind === "ok" && <CheckCircle2Icon className="mt-1 size-4 shrink-0" aria-hidden />}
+            <p className="min-w-0">{notice.text}</p>
+            <button type="button" onClick={() => setNotice(null)} aria-label="Close the message" className="-my-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-slate hover:bg-[#f0eee9] hover:text-ink">
+              <XIcon className="size-4" aria-hidden />
+            </button>
+          </div>
+        )}
+      </div>
 
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1 p-0 sm:p-4">

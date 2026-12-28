@@ -41,7 +41,7 @@ function Brand() {
   return (
     <Link href="/admin" className="flex items-center gap-3 px-2">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/mascot.w384.webp" alt="" className="h-9 w-auto" />
+      <img src="/brand/mascot.w384.webp" alt="" width={32} height={36} className="h-9 w-auto" />
       <span className="leading-tight">
         <span className="block font-heading text-[0.9375rem] font-semibold text-ink">Wake Mobile Café</span>
         <span className="block text-xs text-slate">Site editor</span>

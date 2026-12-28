@@ -11,7 +11,7 @@ import type { Rows } from "@/cms/rows"
 import type { Row } from "@/cms/types"
 import { copyBlock, createBlock, deleteBlock, saveChanges } from "@/app/admin/actions"
 import { SectionLibrary } from "@/components/admin/section-library"
-import { Badge, Card, btn } from "@/components/admin/ui"
+import { Badge, Card, SaveBar, btn } from "@/components/admin/ui"
 import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard"
 
 export type LayoutRow = {
@@ -117,7 +117,7 @@ export function LayoutEditor({
   }
 
   const rowView = (row: LayoutRow, item: LayoutItem | null, index: number) => (
-    <li key={row.id} className={cn("flex items-center gap-3 px-3 py-3 sm:gap-4 sm:px-4", item?.hidden && "bg-[#faf9f6]")}>
+    <li key={row.id} className={cn("flex items-center gap-x-3 gap-y-1 px-3 py-3 max-sm:flex-wrap sm:gap-4 sm:px-4", item?.hidden && "bg-[#faf9f6]")}>
       <span className="flex w-16 shrink-0 items-center justify-center gap-0.5">
         {row.fixed ? (
           <span className="inline-flex size-8 items-center justify-center text-slate/50" title="This section stays in its place">
@@ -163,32 +163,32 @@ export function LayoutEditor({
           </p>
         )}
       </div>
-      <span className="flex shrink-0 items-center gap-0.5">
-        {item && (
+      {item && (
+        <span className="flex shrink-0 items-center gap-0.5 max-sm:order-1 max-sm:w-full max-sm:pl-[4.25rem]">
           <button
             type="button"
             onClick={() => toggle(index)}
-            className={cn("inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-[#f0eee9]", item.hidden ? "text-teal-deep" : "text-slate")}
+            className={cn("inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-[#f0eee9] max-sm:h-10", item.hidden ? "text-teal-deep" : "text-slate")}
             title={item.hidden ? "Show this section on the site" : "Hide this section from the site"}
           >
             {item.hidden ? <EyeIcon className="size-4" aria-hidden /> : <EyeOffIcon className="size-4" aria-hidden />}
-            <span className="hidden sm:inline">{item.hidden ? "Show" : "Hide"}</span>
+            {item.hidden ? "Show" : "Hide"}
           </button>
-        )}
-        {item && canCopy(row.id) && (
-          <button type="button" onClick={() => copy(row.id)} disabled={pending} className="inline-flex size-8 items-center justify-center rounded-md text-slate hover:bg-[#f0eee9] hover:text-ink" aria-label={`Duplicate “${row.title}”`} title="Duplicate">
-            <CopyPlusIcon className="size-4" />
-          </button>
-        )}
-        {row.block && (
-          <button type="button" onClick={() => remove(row.id)} className="inline-flex size-8 items-center justify-center rounded-md text-slate hover:bg-[#fef3f2] hover:text-[#b42318]" aria-label={`Delete “${row.title}”`}>
-            <Trash2Icon className="size-4" />
-          </button>
-        )}
-        <Link href={`/admin/edit/${row.parts?.[0]?.id ?? row.id}`} className="inline-flex size-8 items-center justify-center rounded-md text-slate/50 hover:bg-[#f0eee9] hover:text-teal-deep" aria-label={`Edit “${row.title}”`}>
-          <ChevronRightIcon className="size-5" />
-        </Link>
-      </span>
+          {canCopy(row.id) && (
+            <button type="button" onClick={() => copy(row.id)} disabled={pending} className="inline-flex size-8 items-center justify-center rounded-md text-slate hover:bg-[#f0eee9] hover:text-ink max-sm:size-10" aria-label={`Duplicate “${row.title}”`} title="Duplicate">
+              <CopyPlusIcon className="size-4" />
+            </button>
+          )}
+          {row.block && (
+            <button type="button" onClick={() => remove(row.id)} className="inline-flex size-8 items-center justify-center rounded-md text-slate hover:bg-[#fef3f2] hover:text-[#b42318] max-sm:size-10" aria-label={`Delete “${row.title}”`} title="Delete">
+              <Trash2Icon className="size-4" />
+            </button>
+          )}
+        </span>
+      )}
+      <Link href={`/admin/edit/${row.parts?.[0]?.id ?? row.id}`} className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-slate/50 hover:bg-[#f0eee9] hover:text-teal-deep sm:-ml-3.5" aria-label={`Edit “${row.title}”`}>
+        <ChevronRightIcon className="size-5" />
+      </Link>
     </li>
   )
 
@@ -206,23 +206,21 @@ export function LayoutEditor({
       </button>
 
       {(dirty || message) && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-ink/10 bg-white/95 backdrop-blur lg:left-64">
-          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
-            <p role="status" className={cn("text-sm", message?.kind === "error" ? "text-[#b42318]" : message ? "text-teal-deep" : "font-medium text-ink")}>
-              {message?.text ?? (draft ? "The order or what’s shown has changed." : "The order or what’s shown has changed. Save to put it on the site.")}
-            </p>
-            {dirty && (
-              <div className="flex gap-2">
-                <button type="button" onClick={() => setItems(JSON.parse(saved))} disabled={pending} className={cn(btn.base, btn.secondary)}>
-                  Discard
-                </button>
-                <button type="button" onClick={save} disabled={pending} className={cn(btn.base, btn.primary)}>
-                  {pending ? "Saving…" : "Save order"}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+        <SaveBar>
+          <p role="status" className={cn("text-sm", message?.kind === "error" ? "text-[#b42318]" : message ? "text-teal-deep" : "font-medium text-ink")}>
+            {message?.text ?? (draft ? "The order or what’s shown has changed." : "The order or what’s shown has changed. Save to put it on the site.")}
+          </p>
+          {dirty && (
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setItems(JSON.parse(saved))} disabled={pending} className={cn(btn.base, btn.secondary)}>
+                Discard
+              </button>
+              <button type="button" onClick={save} disabled={pending} className={cn(btn.base, btn.primary)}>
+                {pending ? "Saving…" : "Save order"}
+              </button>
+            </div>
+          )}
+        </SaveBar>
       )}
 
       <SectionLibrary

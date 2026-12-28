@@ -12,13 +12,14 @@ import { normalizeHex } from "@/cms/palette"
 import { slugify } from "@/cms/paths"
 import { BACKGROUNDS, backgroundHex, isBackground, isDark } from "@/cms/surface"
 import type { Field, ImageValue, Rich, Row, TableValue } from "@/cms/types"
+import { moveWithArrows } from "@/components/admin/arrows"
 import { Miniature } from "@/components/admin/miniature"
 import { PhotoPicker, type Picked } from "@/components/admin/photo-picker"
 import { btn } from "@/components/admin/ui"
 
 const RichEditor = dynamic(() => import("@/components/admin/rich-editor"), {
   ssr: false,
-  loading: () => <div className="min-h-[9.5rem] animate-pulse rounded-lg border border-ink/15 bg-white" />,
+  loading: () => <div className="min-h-[9.5rem] rounded-lg motion-safe:animate-pulse border border-ink/15 bg-white" />,
 })
 
 export const inputClass =
@@ -189,13 +190,14 @@ const PLACES = [
 function KeepInView({ value, onChange }: { value: string; onChange: (focus: string) => void }) {
   return (
     <div className="flex items-center gap-3">
-      <div className="grid grid-cols-3 overflow-hidden rounded-md border border-ink/15 bg-white" role="radiogroup" aria-label="Keep in view">
+      <div className="grid shrink-0 grid-cols-3 overflow-hidden rounded-md border border-ink/15 bg-white" role="radiogroup" aria-label="Keep in view" onKeyDown={moveWithArrows}>
         {PLACES.map(([place, label]) => (
           <button
             key={label}
             type="button"
             role="radio"
             aria-checked={value === place}
+            tabIndex={value === place ? 0 : -1}
             aria-label={label}
             title={label}
             onClick={() => onChange(place)}
@@ -293,13 +295,14 @@ function SelectField({ field, value, onChange }: { field: Extract<Field, { type:
   return (
     <div>
       <Label field={field} />
-      <div className="inline-flex flex-wrap rounded-lg bg-[#f0eee9] p-1" role="radiogroup" aria-label={field.label}>
+      <div className="inline-flex flex-wrap rounded-lg bg-[#f0eee9] p-1" role="radiogroup" aria-label={field.label} onKeyDown={moveWithArrows}>
         {field.options.map((o) => (
           <button
             key={o.value}
             type="button"
             role="radio"
             aria-checked={value === o.value}
+            tabIndex={value === o.value ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cn(
               "rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors",
@@ -325,7 +328,7 @@ function DesignField({ field, value, onChange }: { field: Extract<Field, { type:
   return (
     <div>
       <Label field={field} />
-      <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={field.label}>
+      <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={field.label} onKeyDown={moveWithArrows}>
         {field.options.map((o) => {
           const chosen = value === o.value
           return (
@@ -341,6 +344,7 @@ function DesignField({ field, value, onChange }: { field: Extract<Field, { type:
                 type="button"
                 role="radio"
                 aria-checked={chosen}
+                tabIndex={chosen ? 0 : -1}
                 aria-label={o.label}
                 onClick={() => onChange(o.value)}
                 className="absolute inset-0 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
@@ -363,13 +367,14 @@ function BackgroundField({ field, value, onChange }: { field: Extract<Field, { t
   return (
     <div>
       <Label field={field} />
-      <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label={field.label}>
-        {BACKGROUNDS.map((b) => (
+      <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label={field.label} onKeyDown={moveWithArrows}>
+        {BACKGROUNDS.map((b, i) => (
           <button
             key={b.key}
             type="button"
             role="radio"
             aria-checked={value === b.key}
+            tabIndex={value === b.key || (custom && !i) ? 0 : -1}
             aria-label={b.label}
             title={b.key === field.own ? `${b.label}, as it comes` : b.label}
             onClick={() => onChange(b.key)}

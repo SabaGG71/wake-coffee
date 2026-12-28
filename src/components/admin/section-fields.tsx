@@ -4,6 +4,7 @@ import { useId } from "react"
 import { cn } from "@/lib/utils"
 import { applies, isDesign } from "@/cms/look"
 import type { Field, Row } from "@/cms/types"
+import { moveWithArrows } from "@/components/admin/arrows"
 import { FieldControl } from "@/components/admin/fields"
 
 // All the fields of a section: what it says under "Content", how it looks under
@@ -34,7 +35,7 @@ export function SectionFields({
   return (
     <div>
       {tabs.every((t) => t.fields.length > 0) && (
-        <div className="mb-6 grid grid-cols-2 rounded-lg bg-[#f0eee9] p-1 text-sm font-medium" role="tablist" aria-label="What to change">
+        <div className="mb-6 grid grid-cols-2 rounded-lg bg-[#f0eee9] p-1 text-sm font-medium" role="tablist" aria-label="What to change" onKeyDown={moveWithArrows}>
           {tabs.map((t) => (
             <button
               key={t.key}
@@ -42,6 +43,7 @@ export function SectionFields({
               role="tab"
               id={`${id}-${t.key}`}
               aria-selected={tab === t.key}
+              tabIndex={tab === t.key ? 0 : -1}
               aria-controls={`${id}-fields`}
               onClick={() => onTab(t.key)}
               className={cn("rounded-md py-1.5 transition-colors", tab === t.key ? "bg-white text-ink shadow-sm" : "text-slate hover:text-ink")}

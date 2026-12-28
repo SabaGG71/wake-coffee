@@ -54,7 +54,7 @@ export default function OverviewScreen() {
     <>
       <PageHeader
         title="Overview"
-        description="Pick a page to change its text or photos. When you press Save, the change is on the live site within a few seconds."
+        description="Pick a page to change its text, photos or design. When you press Save, the change is on the live site within a few seconds."
       />
       <Screen>
         <Overview />
@@ -84,7 +84,7 @@ async function Overview() {
           <div>
             <h2 className="font-heading text-[1.0625rem] font-semibold text-ink">Edit on the page</h2>
             <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate">
-              Open the site as visitors see it. Click any text and type, click a photo to swap it, then press Save.
+              Open the site as visitors see it. Click any text and type, swap photos, add ready sections, change how they look, then press Save.
             </p>
           </div>
         </div>
@@ -119,7 +119,7 @@ async function Overview() {
           href="/admin/pages/new"
           icon={PlusIcon}
           title="New page"
-          description="For a service or an event type. Start from a ready layout or copy a page you made."
+          description="For a service or an event type. Start from a ready layout or copy any page."
           note={made.length ? `${made.length} made so far` : "None made yet"}
         />
       </div>
@@ -173,11 +173,11 @@ async function Overview() {
           <ol className="mt-4 space-y-3.5 text-sm leading-relaxed text-slate">
             <li className="flex gap-3">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-mint text-xs font-semibold text-teal-deep">1</span>
-              Open a page and pick the part you want to change. You can also move, hide or add sections there, or make a new page.
+              Open a page and pick the part you want to change. You can also move, copy, hide or add sections there, or make a new page.
             </li>
             <li className="flex gap-3">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-mint text-xs font-semibold text-teal-deep">2</span>
-              Edit the text or swap a photo. Select words to make them bold or a link.
+              Edit the text or swap a photo. Select words to make them bold or a link. Under Design, pick another look or background.
             </li>
             <li className="flex gap-3">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-mint text-xs font-semibold text-teal-deep">3</span>

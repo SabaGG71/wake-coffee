@@ -12,7 +12,7 @@ export default function LoginPage() {
         <div className="w-full max-w-[25rem]">
           <div className="mb-8 flex flex-col items-center text-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/mascot.w384.webp" alt="" className="h-16 w-auto" />
+            <img src="/brand/mascot.w384.webp" alt="" width={57} height={64} className="h-16 w-auto" />
             <h1 className="mt-5 font-heading text-2xl font-semibold tracking-[-0.01em] text-ink">Wake site editor</h1>
             <p className="mt-1.5 text-[0.9375rem] text-slate">Sign in to change the text and photos on the site.</p>
           </div>

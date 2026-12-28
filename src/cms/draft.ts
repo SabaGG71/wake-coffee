@@ -122,11 +122,12 @@ export const startDraft = (rows: Rows): Draft => ({ saved: rows, rows, past: [],
 
 // `tag` names what's being typed in. Without a pause it stays one step.
 export function change(draft: Draft, changes: Changes, tag?: string, at = Date.now()): Draft {
-  if (!Object.keys(changes).length) return draft
+  const rows = withChanges(draft.rows, changes)
+  if (!differing(draft.rows, rows).length) return draft
   const typing = tag !== undefined && draft.last?.tag === tag && at - draft.last.at < PAUSE
   return {
     ...draft,
-    rows: withChanges(draft.rows, changes),
+    rows,
     past: typing ? draft.past : [...draft.past, draft.rows].slice(-STEPS),
     future: [],
     last: tag === undefined ? undefined : { tag, at },

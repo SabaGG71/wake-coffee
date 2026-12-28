@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { builtInPhotos, thumbnail } from "@/lib/assets"
 import { listPhotos } from "@/app/admin/actions"
 import type { MediaItem } from "@/cms/media"
+import { moveWithArrows } from "@/components/admin/arrows"
 import { uploadImage } from "@/components/admin/upload"
 import { btn } from "@/components/admin/ui"
 
@@ -112,7 +113,7 @@ export function PhotoPicker({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/10 px-5 py-3">
-          <div className="inline-flex rounded-lg bg-[#f0eee9] p-1 text-sm font-medium" role="tablist">
+          <div className="inline-flex rounded-lg bg-[#f0eee9] p-1 text-sm font-medium" role="tablist" aria-label="Where from" onKeyDown={moveWithArrows}>
             {(
               [
                 ["library", `Wake photos (${builtInPhotos.length})`],
@@ -124,6 +125,7 @@ export function PhotoPicker({
                 type="button"
                 role="tab"
                 aria-selected={tab === key}
+                tabIndex={tab === key ? 0 : -1}
                 onClick={() => setTab(key)}
                 className={cn("rounded-md px-3 py-1.5 transition-colors", tab === key ? "bg-white text-ink shadow-sm" : "text-slate hover:text-ink")}
               >
@@ -149,7 +151,7 @@ export function PhotoPicker({
 
         {error && <p className="mx-5 mt-3 rounded-lg bg-[#fef3f2] px-3.5 py-2.5 text-sm text-[#b42318]">{error}</p>}
 
-        <div className="relative min-h-[18rem] overflow-y-auto p-5">
+        <div className="relative min-h-[18rem] overflow-y-auto overscroll-contain p-5">
           {dragging && (
             <div className="pointer-events-none absolute inset-3 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-teal bg-mint/80 text-sm font-semibold text-teal-deep">
               Drop the photo to upload it

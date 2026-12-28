@@ -9,7 +9,7 @@ import { pageSlugProblem, type SlugPage } from "@/cms/paths"
 import type { CustomPage, ImageValue, Rich } from "@/cms/types"
 import { deletePage, savePage, setPagePublished } from "@/app/admin/page-actions"
 import { FieldControl, SlugField, inputClass } from "@/components/admin/fields"
-import { Card, btn } from "@/components/admin/ui"
+import { Card, SaveBar, btn } from "@/components/admin/ui"
 import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard"
 import { thumbnail } from "@/lib/assets"
 import { cn } from "@/lib/utils"
@@ -218,51 +218,49 @@ export function PageSettings({ page, others, builtIn, host, intro, photo, schema
         </div>
       </Card>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-ink/10 bg-white/95 backdrop-blur lg:left-64">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
-          <p className="min-w-0 text-sm" role="status" aria-live="polite">
-            {pending ? (
-              <span className="inline-flex items-center gap-2 text-slate">
-                <LoaderCircleIcon className="size-4 animate-spin" aria-hidden /> Saving…
-              </span>
-            ) : status?.kind === "error" ? (
-              <span className="text-[#b42318]">{status.message}</span>
-            ) : status && !dirty ? (
-              <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-teal-deep">
-                <CheckCircle2Icon className="size-4" aria-hidden /> {status.message}
-                {draft && (
-                  <Link href={`/admin/pages/${page.key}`} className="font-semibold underline underline-offset-2">
-                    Go and publish it
-                  </Link>
-                )}
-              </span>
-            ) : dirty ? (
-              <span className="font-medium text-ink">You have changes that aren’t saved</span>
-            ) : (
-              <span className="text-slate">No changes</span>
-            )}
-          </p>
-          <div className="flex items-center gap-2">
-            {dirty && (
-              <button
-                type="button"
-                onClick={() => {
-                  setValue(JSON.parse(saved))
-                  setFormKey((k) => k + 1)
-                  setStatus(null)
-                }}
-                disabled={pending}
-                className={cn(btn.base, btn.secondary)}
-              >
-                Discard
-              </button>
-            )}
-            <button type="button" onClick={save} disabled={!dirty || pending || Boolean(problem)} className={cn(btn.base, btn.primary, "min-w-28")}>
-              {pending ? "Saving…" : "Save changes"}
+      <SaveBar>
+        <p className="min-w-0 text-sm" role="status" aria-live="polite">
+          {pending ? (
+            <span className="inline-flex items-center gap-2 text-slate">
+              <LoaderCircleIcon className="size-4 animate-spin" aria-hidden /> Saving…
+            </span>
+          ) : status?.kind === "error" ? (
+            <span className="text-[#b42318]">{status.message}</span>
+          ) : status && !dirty ? (
+            <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-teal-deep">
+              <CheckCircle2Icon className="size-4" aria-hidden /> {status.message}
+              {draft && (
+                <Link href={`/admin/pages/${page.key}`} className="font-semibold underline underline-offset-2">
+                  Go and publish it
+                </Link>
+              )}
+            </span>
+          ) : dirty ? (
+            <span className="font-medium text-ink">You have changes that aren’t saved</span>
+          ) : (
+            <span className="text-slate">No changes</span>
+          )}
+        </p>
+        <div className="flex items-center gap-2">
+          {dirty && (
+            <button
+              type="button"
+              onClick={() => {
+                setValue(JSON.parse(saved))
+                setFormKey((k) => k + 1)
+                setStatus(null)
+              }}
+              disabled={pending}
+              className={cn(btn.base, btn.secondary)}
+            >
+              Discard
             </button>
-          </div>
+          )}
+          <button type="button" onClick={save} disabled={!dirty || pending || Boolean(problem)} className={cn(btn.base, btn.primary, "min-w-28")}>
+            {pending ? "Saving…" : "Save changes"}
+          </button>
         </div>
-      </div>
+      </SaveBar>
     </div>
   )
 }

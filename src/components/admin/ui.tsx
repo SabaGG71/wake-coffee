@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 
 // The editor's background and type. The preview of the site (/admin/preview) goes without it.
 export function EditorShell({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-screen bg-[#f4f3ef] font-sans text-ink antialiased">{children}</div>
+  return <div className="site-editor min-h-screen bg-[#f4f3ef] font-sans text-ink antialiased">{children}</div>
 }
 
 export const btn = {
@@ -14,6 +14,15 @@ export const btn = {
   secondary: "border border-ink/15 bg-white text-ink hover:border-ink/30 hover:bg-[#faf9f6]",
   quiet: "text-teal-deep hover:bg-mint",
   danger: "text-[#b42318] hover:bg-[#fef3f2]",
+}
+
+// Stays at the bottom of the screen (src/app/globals.css keeps the field in use above it).
+export function SaveBar({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="save-bar fixed inset-x-0 bottom-0 z-20 border-t border-ink/10 bg-white/95 backdrop-blur lg:left-64">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">{children}</div>
+    </div>
+  )
 }
 
 export function Card({ className, children }: { className?: string; children: React.ReactNode }) {
@@ -55,7 +64,7 @@ const badges = { neutral: "bg-[#f0eee9] text-slate", edited: "bg-mint text-teal-
 
 export function Badge({ tone = "neutral", children }: { tone?: keyof typeof badges; children: React.ReactNode }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium", badges[tone])}>
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap", badges[tone])}>
       {tone === "edited" && <span className="size-1.5 rounded-full bg-teal" aria-hidden />}
       {children}
     </span>

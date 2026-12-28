@@ -15,7 +15,7 @@ import { LinkOptions, SectionPicture } from "@/components/admin/fields"
 import { Miniature } from "@/components/admin/miniature"
 import { SectionFields, type FieldsTab } from "@/components/admin/section-fields"
 import { SectionView } from "@/components/page-view"
-import { Card, btn, timeAgo } from "@/components/admin/ui"
+import { Card, SaveBar, btn, timeAgo } from "@/components/admin/ui"
 import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard"
 
 // Whether the section is on the site, for sections that can be hidden.
@@ -217,43 +217,41 @@ export function SectionEditor({ sectionKey, page, rows, title, description, path
       </Card>
 
       {/* The save bar stays at the bottom of the screen. */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-ink/10 bg-white/95 backdrop-blur lg:left-64">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
-          <p className="min-w-0 text-sm" role="status" aria-live="polite">
-            {pending ? (
-              <span className="inline-flex items-center gap-2 text-slate">
-                <LoaderCircleIcon className="size-4 animate-spin" aria-hidden /> Saving…
-              </span>
-            ) : status.kind === "error" ? (
-              <span className="text-[#b42318]">{status.message}</span>
-            ) : status.kind === "saved" && !dirty ? (
-              <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-teal-deep">
-                <CheckCircle2Icon className="size-4" aria-hidden />
-                {status.message ?? (hidden ? "Saved. It stays hidden until you show it." : draft ? "Saved. The page is still a draft." : "Saved. It’s on the site now.")}
-                {!hidden && (
-                  <a href={path} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
-                    View it
-                  </a>
-                )}
-              </span>
-            ) : dirty ? (
-              <span className="font-medium text-ink">You have changes that aren’t saved</span>
-            ) : (
-              <span className="text-slate">No changes</span>
-            )}
-          </p>
-          <div className="flex items-center gap-2">
-            {dirty && (
-              <button type="button" onClick={discard} disabled={pending} className={cn(btn.base, btn.secondary)}>
-                Discard
-              </button>
-            )}
-            <button type="button" onClick={save} disabled={!dirty || pending} className={cn(btn.base, btn.primary, "min-w-28")}>
-              {pending ? "Saving…" : "Save changes"}
+      <SaveBar>
+        <p className="min-w-0 text-sm" role="status" aria-live="polite">
+          {pending ? (
+            <span className="inline-flex items-center gap-2 text-slate">
+              <LoaderCircleIcon className="size-4 animate-spin" aria-hidden /> Saving…
+            </span>
+          ) : status.kind === "error" ? (
+            <span className="text-[#b42318]">{status.message}</span>
+          ) : status.kind === "saved" && !dirty ? (
+            <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-teal-deep">
+              <CheckCircle2Icon className="size-4" aria-hidden />
+              {status.message ?? (hidden ? "Saved. It stays hidden until you show it." : draft ? "Saved. The page is still a draft." : "Saved. It’s on the site now.")}
+              {!hidden && (
+                <a href={path} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+                  View it
+                </a>
+              )}
+            </span>
+          ) : dirty ? (
+            <span className="font-medium text-ink">You have changes that aren’t saved</span>
+          ) : (
+            <span className="text-slate">No changes</span>
+          )}
+        </p>
+        <div className="flex items-center gap-2">
+          {dirty && (
+            <button type="button" onClick={discard} disabled={pending} className={cn(btn.base, btn.secondary)}>
+              Discard
             </button>
-          </div>
+          )}
+          <button type="button" onClick={save} disabled={!dirty || pending} className={cn(btn.base, btn.primary, "min-w-28")}>
+            {pending ? "Saving…" : "Save changes"}
+          </button>
         </div>
-      </div>
+      </SaveBar>
     </div>
   )
 }

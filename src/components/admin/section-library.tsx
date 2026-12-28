@@ -83,8 +83,8 @@ function Groups({ busy, rows, page, onPick, onTop }: Omit<Props, "open" | "line"
   }
 
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[12rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]">
-      <nav aria-label="Kinds of sections" className="flex gap-1 overflow-x-auto border-b border-ink/10 p-3 sm:flex-col sm:overflow-visible sm:border-r sm:border-b-0">
+    <div className="grid h-[80dvh] min-h-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[12rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]">
+      <nav aria-label="Kinds of sections" className="flex flex-wrap gap-1 border-b border-ink/10 p-3 sm:flex-col sm:flex-nowrap sm:border-r sm:border-b-0">
         {kinds.map((group) => (
           <button
             key={group.key}
@@ -92,7 +92,7 @@ function Groups({ busy, rows, page, onPick, onTop }: Omit<Props, "open" | "line"
             aria-current={current === group.key || undefined}
             onClick={() => list.current!.querySelector(`[data-group="${group.key}"]`)!.scrollIntoView()}
             className={cn(
-              "shrink-0 rounded-lg px-3 py-2 text-left text-sm font-medium whitespace-nowrap transition-colors",
+              "shrink-0 rounded-lg px-2.5 py-1.5 text-left text-sm font-medium whitespace-nowrap transition-colors sm:px-3 sm:py-2",
               current === group.key ? "bg-mint text-teal-deep" : "text-slate hover:bg-[#f0eee9] hover:text-ink",
             )}
           >
@@ -100,7 +100,7 @@ function Groups({ busy, rows, page, onPick, onTop }: Omit<Props, "open" | "line"
           </button>
         ))}
       </nav>
-      <div ref={list} onScroll={onScroll} className="h-[74dvh] space-y-10 overflow-y-auto overscroll-contain bg-[#f0eee9] px-5 pt-1 pb-8">
+      <div ref={list} onScroll={onScroll} className="min-h-0 space-y-10 overflow-y-auto overscroll-contain bg-[#f0eee9] px-5 pt-1 pb-8">
         {groups.map((group) => (
           <section key={group.key} aria-label={group.label}>
             <h3 data-group={group.key} className="pt-5 pb-3 font-heading text-[0.9375rem] font-semibold text-ink">

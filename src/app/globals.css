@@ -177,6 +177,10 @@
   html:has(nav[aria-label="Menu sections"]) {
     scroll-padding-top: 10.5rem;
   }
+  /* The editor's save bar lies over the bottom of the screen. */
+  html:has(.save-bar) {
+    scroll-padding-bottom: 6rem;
+  }
   a,
   button,
   summary {
@@ -276,4 +280,11 @@
 .leaflet-container .leaflet-control-attribution {
   background: rgb(255 255 255 / 0.85);
   font-size: 10px;
+}
+
+/* An iPhone zooms in on a field in the editor when its text is smaller. */
+@media (width < 40rem) {
+  .site-editor :is(input, select, textarea, [contenteditable="true"]) {
+    font-size: 1rem;
+  }
 }

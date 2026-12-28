@@ -17,11 +17,14 @@ async function EditorMenu() {
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   return (
     <EditorShell>
+      <a href="#screen" className="sr-only z-50 rounded-lg bg-teal-deep px-4 py-2.5 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
+        Skip the menu
+      </a>
       <Suspense fallback={<div className="h-16 border-b border-ink/10 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:h-auto lg:w-64 lg:border-r lg:border-b-0" />}>
         <EditorMenu />
       </Suspense>
       <div className="lg:pl-64">
-        <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 lg:py-10">{children}</main>
+        <main id="screen" tabIndex={-1} className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 lg:py-10 outline-none">{children}</main>
       </div>
     </EditorShell>
   )
