@@ -17,7 +17,7 @@ export function sortCode(code: string): Sorted {
 }
 
 function sort(text: string): Sorted {
-  const { at, spaces, lineEnd, firstTag, css, script, label, ending } = reader(text)
+  const { at, next, spaces, lineEnd, firstTag, css, script, label, ending } = reader(text)
   const sorted: Sorted = { html: "", css: [], js: false }
   let index = 0
   // Code starts a line, or comes right after a closing tag or other code. Right
@@ -42,7 +42,7 @@ function sort(text: string): Sorted {
     }
     if (text.startsWith("<!--", index)) {
       // One that never ends would hide everything after it.
-      const end = text.indexOf("-->", index)
+      const end = next("-->", index)
       index = end < 0 ? lineEnd(index) : end + 3
       fresh = true
       continue
@@ -218,6 +218,15 @@ function reader(text: string) {
     pattern.lastIndex = index
     return pattern.exec(text)?.[0]
   }
+  // Where `mark` comes next, or -1. A long way without one is only looked through once.
+  const looked = new Map<string, { from: number; found: number }>()
+  function next(mark: string, from: number): number {
+    const last = looked.get(mark)
+    if (last && from >= last.from && (last.found < 0 || from <= last.found)) return last.found
+    const found = text.indexOf(mark, from)
+    looked.set(mark, { from, found })
+    return found
+  }
   const spaces = (index: number) => index + at(/\s*/y, index)!.length
   const lineEnd = (index: number) => {
     const end = text.indexOf("\n", index)
@@ -233,9 +242,9 @@ function reader(text: string) {
   // One that never ends, or runs into the next, only goes to the end of its line.
   function comment(index: number): number {
     if (!text.startsWith("/*", index)) return text.startsWith("//", index) ? lineEnd(index) : index
-    const end = text.indexOf("*/", index + 2)
-    const next = text.indexOf("/*", index + 2)
-    return end < 0 || (next >= 0 && next < end) ? lineEnd(index) : end + 2
+    const end = next("*/", index + 2)
+    const other = next("/*", index + 2)
+    return end < 0 || (other >= 0 && other < end) ? lineEnd(index) : end + 2
   }
 
   // Past spaces and comments. Many of them are read once, not from every line.
@@ -259,8 +268,8 @@ function reader(text: string) {
     let index = from
     while (index < text.length) {
       const char = text[index]
-      const next = char === "/" ? comment(index) : /["'\\u]/i.test(char) ? index + (at(CSS_PIECE, index)?.length ?? 0) : index
-      if (next > index) index = next
+      const past = char === "/" ? comment(index) : /["'\\u]/i.test(char) ? index + (at(CSS_PIECE, index)?.length ?? 0) : index
+      if (past > index) index = past
       else if (done(char) || (char === "<" && isTag(index))) return index
       else index++
     }
@@ -279,10 +288,10 @@ function reader(text: string) {
   }
 
   // The next "{", "}", ";" or tag. Long text without any of them is read once too.
-  let looked = { from: 0, to: 0 }
+  let stopped = { from: 0, to: 0 }
   function stop(from: number): number {
-    if (from < looked.from || from >= looked.to) looked = { from, to: through(from, (char) => char === "{" || char === "}" || char === ";") }
-    return looked.to
+    if (from < stopped.from || from >= stopped.to) stopped = { from, to: through(from, (char) => char === "{" || char === "}" || char === ";") }
+    return stopped.to
   }
 
   function rule(from: number): number {
@@ -347,10 +356,10 @@ function reader(text: string) {
       }
       if (char === "<" && open.length === 1 && open[0] <= 0 && isTag(index)) return index
       const piece = char === "/" ? !/[\w$)\]]/.test(before) && at(JS_PATTERN, index) : at(JS_STRING, index)
-      const next = Math.max(char === "/" ? comment(index) : index, index + (piece || "").length)
-      if (next > index) {
+      const past = Math.max(char === "/" ? comment(index) : index, index + (piece || "").length)
+      if (past > index) {
         before = ")"
-        index = next
+        index = past
         continue
       }
       index++
@@ -397,5 +406,5 @@ function reader(text: string) {
     return end
   }
 
-  return { at, spaces, lineEnd, firstTag, css, script, label, ending }
+  return { at, next, spaces, lineEnd, firstTag, css, script, label, ending }
 }

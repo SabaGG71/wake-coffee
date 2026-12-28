@@ -54,6 +54,58 @@ test("the CSS only reaches its own section", () => {
   expect(css(`<style media="print">.a { top: 0 }</style>`)).toBe("@media print { [data-own] .a { top: 0 } }")
 })
 
+test("a mistake in the CSS doesn't let it out of its section either", () => {
+  // A quote that's left open takes the "}" of its line along, and the rules under
+  // it end up inside of it. Not on the page.
+  expect(css(`.a { content: "“; }\nbody { top: 0 }\n.b { content: "”" }`)).toBe(`[data-own] .a { content: "“; }" body { top: 0 } .b { content: "”" } }`)
+  // What's left over between two rules would become part of the next one.
+  expect(css("<style>.a, .b; } .c { top: 0 }</style>")).toBe("[data-own] .c { top: 0 }")
+  expect(css("<style>.a { background: url(it's.jpg); } .b { top: 0 }</style>")).toBe("[data-own] .a { background: url() } [data-own] .b { top: 0 }")
+  // For a browser that's long gone. All others skip it.
+  expect(css(".a { display: inline-block; *display: inline }")).toBe("[data-own] .a { display: inline-block }")
+  expect(css(".a { top: 0; /* a note */ } /* and one more */ .b /* here */ { top: 0 }")).toBe("[data-own] .a { top: 0 } [data-own] .b { top: 0 }")
+  expect(css(`.a { --empty: ; color: red !important }`)).toBe("[data-own] .a { --empty: ; color: red !important }")
+  expect(css(`${".a { ".repeat(5_000)}top: 0`)).toBe("")
+})
+
+// Chrome itself reads what comes out of a thousand broken styles.
+test("no broken CSS reaches the page around it", async ({ page }) => {
+  const styles = [
+    `.quote::before { content: "“"; color: gold }\nbody { background: black }\nheader { display: none }\n.quote::after { content: "”" }\n`,
+    `html, body { font-family: 'Inter', sans-serif }\n:root { --gap: calc((1rem + 2vw) / 2) }\nheader, footer, main > section:first-child { display: none }\n`,
+    `@media (max-width: 800px) {\n  header { display: none }\n  .a[data-x="}"] { top: 0 }\n}\nbody { color: red }\n`,
+    `.a { background: url(a.jpg), url("b.png"), url(data:image/svg+xml;utf8,<svg xmlns='http://x.test'/>) }\nh1 { display: none }\n.b:not(.c, [title='x'])::after { content: '\\'}' }\n`,
+    `/* Header { */\n.card { color: red; /* don't */ &:hover { color: blue } }\nheader { opacity: 0 }\n@keyframes a { from { top: 0 } }\nfooter { display: none }\n`,
+  ]
+  const bits = [`"`, `'`, "(", ")", "{", "}", "[", "]", ";", ":", "/*", "*/", "\\", "url(", "\n", "\f", "<!--", "@", "</style>", "“"]
+  // The same ones every time.
+  let seed = 7
+  const random = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below
+  const broken = Array.from({ length: 1_000 }, () => {
+    let css = styles[random(styles.length)] + styles[random(styles.length)]
+    for (let i = random(3); i >= 0; i--) {
+      const at = random(css.length)
+      css = random(2) ? css.slice(0, at) + bits[random(bits.length)] + css.slice(at) : css.slice(0, at) + css.slice(at + 1 + random(3))
+    }
+    return css
+  })
+  const some = `<section><h1>a</h1><p class="a" data-x="}">b</p><p class="b">c</p><p class="card">d</p><p class="quote">e</p></section>`
+  await page.setContent(`<header>x</header><main>${some}<div data-own>${some}</div></main><footer>y</footer>`)
+  const loose = (all: string[]) =>
+    page.evaluate((all) => {
+      const read = (rules: CSSRuleList): string[] =>
+        [...rules].flatMap((rule) => (rule instanceof CSSStyleRule ? [rule.selectorText] : rule instanceof CSSKeyframesRule || !("cssRules" in rule) ? [] : read(rule.cssRules as CSSRuleList)))
+      return all.filter((css) => {
+        const sheet = new CSSStyleSheet()
+        sheet.replaceSync(css)
+        // Whatever a rule is for has to be in the section.
+        return read(sheet.cssRules).some((selector) => [...document.querySelectorAll(selector.replace(/::[\w-]+/g, ""))].some((element) => !element.closest("[data-own]")))
+      })
+    }, all)
+  expect(await loose(broken)).not.toEqual([])
+  expect(await loose(broken.map((css) => ownCode(`<style>${css}</style>`, "[data-own]").css))).toEqual([])
+})
+
 test("its animations don't take over the ones of the site", () => {
   expect(css("@keyframes ticker { from { top: 0 } 50% { top: 1px } } .a { animation: ticker 2s linear infinite }")).toBe(
     "@keyframes ticker-data-own { from { top: 0 } 50% { top: 1px } } [data-own] .a { animation: ticker-data-own 2s linear infinite }",

@@ -110,9 +110,55 @@ function keepInside(scope: string, container: Container<AnyNode>) {
   })
 }
 
+// A string that's left open ends with its line, and an address without quotes at
+// its ")". That's how a browser reads them. postcss goes on to the next quote, and
+// the rules in between would reach the whole page.
+const STRINGS = /\/\*[\s\S]*?(?:\*\/|$)|url\(\s*(?=[^\s"'])(?:\\[\s\S]|[^\\)])*(?:\)|$)|(["'])(?:\\[\s\S]|(?!\1)[^\\\n])*(\1)?|\\[\s\S]/gi
+const ADDRESS = /^url\(\s*((?:\\[^\n]|[^\s"'()\\])*)\s*\)$/i
+const closeStrings = (css: string) =>
+  css.replace(/\f/g, "\n").replace(STRINGS, (piece: string, quote?: string, end?: string) => {
+    if (quote) return end ? piece : piece + quote
+    return /^url/i.test(piece) ? `url(${ADDRESS.exec(piece)?.[1] ?? ""})` : piece
+  })
+
+// Whether a browser reads it to its end and no further: every string and every
+// bracket in it is closed.
+const CLOSES: Record<string, string> = { "(": ")", "[": "]", "{": "}" }
+function isWhole(text: string): boolean {
+  const bare = text.replace(/\\[^\n]|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|url\((?:\\[^\n]|[^\s"'()\\])*\)/gi, "")
+  if (/["'\\]|\/\*/.test(bare)) return false
+  const open: string[] = []
+  for (const char of bare.match(/[()[\]{};]/g) ?? []) {
+    if (CLOSES[char]) open.push(CLOSES[char])
+    else if (char === ";" ? !open.length : open.pop() !== char) return false
+  }
+  return !open.length
+}
+
+// The CSS is written anew from what was read, never copied. So nothing that's
+// left over between two rules gets on the page, and nothing in one can end it early.
+function write(nodes: AnyNode[]): string {
+  return nodes
+    .flatMap((node) => {
+      if (node.type === "decl") {
+        const style = `${node.prop}: ${node.value}${node.important ? " !important" : ""}`
+        // "*zoom: 1" was for one old browser. All others skip it.
+        return isWhole(style) && !/[*_]$/.test(node.raws.before ?? "") ? `${style};` : []
+      }
+      if (node.type !== "rule" && node.type !== "atrule") return []
+      const start = node.type === "rule" ? node.selector : `@${node.name}${node.params && ` ${node.params}`}`
+      if (!isWhole(start)) return []
+      if (!node.nodes) return `${start};`
+      const inside = write(node.nodes)
+      return inside ? `${start} { ${inside.replace(/;$/, "")} }` : []
+    })
+    .join(" ")
+}
+
 // `pieces` are read one by one: what's left open in one of them ends with it.
+// A hundred blocks inside each other are a mistake that takes minutes to read.
 function ownCss(pieces: string[], scope: string): string {
-  const roots = pieces.map((css) => safeParse(css, READ_AS))
+  const roots = pieces.filter((css) => !/(?:\{[^{}]*){100}/.test(css)).map((css) => safeParse(closeStrings(css), READ_AS))
   // Animations have one set of names for the whole page: the section's get its key.
   const names = new Map<string, string>()
   for (const root of roots) {
@@ -133,7 +179,7 @@ function ownCss(pieces: string[], scope: string): string {
     })
   }
   // Never the end of the <style> it goes in.
-  return roots.join("\n").trim().replaceAll("</", "<\\/")
+  return roots.map((root) => write(root.nodes)).filter(Boolean).join("\n").replaceAll("</", "<\\/")
 }
 
 // What the editor says about code that won't be on the page as typed, or that
