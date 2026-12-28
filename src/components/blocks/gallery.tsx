@@ -64,8 +64,41 @@ function Even({ k, s, items, still }: { k: string; s: Data; items: Item[]; still
   )
 }
 
+// Tall round-ended photos, each a little higher or lower than the one before.
+// Two in a row on phones, the second a step down, an odd last one lying down.
+function Wavy({ k, s, items, still }: { k: string; s: Data; items: Item[]; still?: boolean }) {
+  const inRow = items.length > 6 ? Math.ceil(items.length / 2) : Math.max(items.length, 1)
+  const drop = (i: number) => (inRow < 3 ? 0 : (1 - Math.cos(((i % inRow) / (inRow - 1)) * 2 * Math.PI)) / 2)
+  return (
+    <div
+      {...cmsList(mark(k, "items"), "grid", "1 / 2")}
+      className={cn("grid grid-cols-2 gap-x-4 gap-y-5 sm:gap-x-5 lg:grid-cols-[repeat(var(--in-row),minmax(0,1fr))] lg:pb-24", items.length % 2 === 0 && "max-lg:pb-8")}
+      style={{ "--in-row": inRow } as React.CSSProperties}
+    >
+      {items.map((item, i) => (
+        <figure key={item.index} className="group max-lg:even:translate-y-8 max-lg:odd:last:col-span-2 max-lg:odd:last:mt-8 lg:translate-y-(--drop)" style={{ "--drop": `${(drop(i) * 6).toFixed(2)}rem` } as React.CSSProperties}>
+          <Photo
+            image={item.image}
+            edit={mark(k, `items.${item.index}.image`)}
+            label={item.image.alt}
+            sizes="(min-width: 1024px) 16rem, 46vw"
+            still={still}
+            className={cn("aspect-[3/5] w-full rounded-full max-lg:group-odd:group-last:aspect-[2/1] lg:aspect-[1/2]", SMALL_FRAMES[s.photoFrame])}
+          />
+          {item.caption && (
+            <figcaption className="mt-4 text-center text-[1.0625rem] leading-snug font-semibold text-ink">
+              <span {...cms(k, `items.${item.index}.caption`)}>{item.caption}</span>
+            </figcaption>
+          )}
+        </figure>
+      ))}
+    </div>
+  )
+}
+
 function Grid({ k, s, site }: SectionProps<Data>) {
   const items = s.items.map((item, index) => ({ ...item, index })).filter((item) => item.image.src)
+  if (s.design === "wave") return <Wavy k={k} s={s} items={items} still={site.still} />
   return s.design === "mosaic" ? <Mosaic k={k} items={items} still={site.still} /> : <Even k={k} s={s} items={items} still={site.still} />
 }
 

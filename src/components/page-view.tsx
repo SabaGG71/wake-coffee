@@ -3,6 +3,7 @@ import { Cta } from "@/components/blocks/cta"
 import { Faq } from "@/components/blocks/faq"
 import { Gallery, HomeGallery } from "@/components/blocks/gallery"
 import { Names } from "@/components/blocks/names"
+import { OwnCode } from "@/components/blocks/own-code"
 import { Points } from "@/components/blocks/points"
 import { Reviews } from "@/components/blocks/reviews"
 import { Mission, Statement } from "@/components/blocks/statement"
@@ -48,6 +49,7 @@ const VIEWS: Partial<Record<OwnType | SectionKey, View>> = {
   statement: Statement,
   names: Names,
   table: Table,
+  code: OwnCode,
   "home.hero": Hero,
   "home.ticker": Ticker,
   "home.family": Family,

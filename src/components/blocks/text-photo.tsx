@@ -1,4 +1,5 @@
 import { Action, BIG_CARD, H2, Heading, PHOTO_FRAMES, PHOTO_SHAPES, Section, ShortPoints, type SectionProps } from "@/components/section"
+import { CartWindow } from "@/components/blocks/awning"
 import { Photo } from "@/components/photo"
 import { cn } from "@/lib/utils"
 import type { BlockData } from "@/cms/blocks"
@@ -63,7 +64,7 @@ export function TextPhoto(props: Props) {
                 sizes="(min-width: 1024px) 42rem, 92vw"
                 still={site.still}
                 tone="tile"
-                className={cn("aspect-[5/4] border-ink max-lg:order-first max-lg:border-b-2 lg:aspect-auto lg:min-h-[30rem]", left ? "lg:order-first lg:border-r-2" : "lg:border-l-2")}
+                className={cn("aspect-[5/4] border-(--frame) max-lg:order-first max-lg:border-b-2 lg:aspect-auto lg:min-h-[30rem]", left ? "lg:order-first lg:border-r-2" : "lg:border-l-2")}
               />
             )}
           </div>
@@ -118,6 +119,29 @@ export function TextPhoto(props: Props) {
               <ShortPoints k={k} field="points" items={s.points} className="mt-10" />
               <Buttons {...props} className={cn("mt-8", center && "justify-center")} />
             </div>
+          </div>
+        </div>
+      </Section>
+    )
+  }
+
+  if (s.design === "window" && photo) {
+    return (
+      <Section k={k} s={s} site={site} className="py-20 lg:py-28">
+        <div className="shell grid items-center gap-14 lg:grid-cols-2 lg:gap-20">
+          <CartWindow className={cn("mx-auto w-full max-w-[38rem] lg:mx-0", !left && "lg:order-2 lg:justify-self-end")}>
+            <Photo
+              image={s.photo}
+              edit={mark(k, "photo")}
+              label={s.title}
+              sizes="(min-width: 1024px) 34rem, 88vw"
+              still={site.still}
+              tone="tile"
+              className="aspect-[6/5] border-x-2 border-(--wake-ink)"
+            />
+          </CartWindow>
+          <div>
+            <Words {...props} />
           </div>
         </div>
       </Section>

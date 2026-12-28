@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 import { isBlockKey } from "@/cms/layout"
 import { anchorFor } from "@/cms/links"
 import type { Site } from "@/cms/rows"
+import type { ImageValue } from "@/cms/types"
 import { surface } from "@/cms/surface"
 import { cms, cmsSection } from "@/cms/visual"
 
@@ -30,17 +31,22 @@ type Look = { background?: string; headingSize?: string; space?: string }
 
 const SCALE: Record<string, string> = { small: "0.8", large: "1.2" }
 
+// "Room above and below" (src/app/globals.css), when it isn't the usual.
+export const roomOf = (s: Look) => (s.space && s.space !== "normal" ? { "data-space": s.space } : undefined)
+
 // The outer element: the background goes from edge to edge, the content sits in
 // a `shell` inside. `anchor` is the section's own id; a copy of it on another
-// page is found by its key instead.
-export function Section({ k, s, site, anchor, className, children }: { k: string; s: Look; site: Site; anchor?: string; className?: string; children: React.ReactNode }) {
+// page is found by its key instead. With `bleed` something in it touches the
+// edge of the section, so the part with the words has the room (roomOf).
+export function Section({ k, s, site, anchor, bleed, className, children }: { k: string; s: Look; site: Site; anchor?: string; bleed?: boolean; className?: string; children: React.ReactNode }) {
   const scale = SCALE[s.headingSize ?? ""]
+  const colors = surface(s.background)
   return (
     <section
       id={site.still ? undefined : isBlockKey(k) ? anchorFor(k) : anchor}
       {...cmsSection(k)}
-      {...(s.space && s.space !== "normal" && { "data-space": s.space })}
-      style={{ ...surface(s.background), ...(scale && { "--heading": scale }) } as CSSProperties}
+      {...(!bleed && roomOf(s))}
+      style={{ ...colors, ...(colors && { "--around": "var(--color-ink)" }), ...(scale && { "--heading": scale }) } as CSSProperties}
       className={className}
     >
       {children}
@@ -96,6 +102,10 @@ export function TextLink({ k, field, label, href, className }: { k: string; fiel
 
 // ---- Photos --------------------------------------------------------------------
 
+// A design made around a photo keeps a place for it in the editor until there is
+// one. Visitors never see an empty place.
+export const hasPlace = (image: ImageValue, site: Site) => Boolean(image.src || site.editing || site.still)
+
 export const PHOTO_SHAPES: Record<string, string> = {
   tall: "aspect-[4/5] rounded-[1.75rem]",
   square: "aspect-square rounded-[1.75rem]",
@@ -113,9 +123,9 @@ export const SMALL_FRAMES: Record<string, string> = {
   none: "",
 }
 
-// A white (or colored) card with the ink outline.
-export const CARD = "on-light rounded-[1.5rem] border-2 border-ink shadow-[6px_6px_0_0_var(--color-ink)]"
-export const BIG_CARD = "on-light overflow-hidden rounded-[1.75rem] border-2 border-ink hard-shadow"
+// A white (or colored) card with the ink outline (boxSurface in src/cms/surface.ts).
+export const CARD = "on-light rounded-[1.5rem] border-2 border-(--frame) shadow-[6px_6px_0_0_var(--frame)]"
+export const BIG_CARD = "on-light overflow-hidden rounded-[1.75rem] border-2 border-(--frame) shadow-[10px_10px_0_0_var(--frame)]"
 
 // Up to four short points, a gold line over each.
 export function ShortPoints({ k, field, items, className }: { k: string; field: string; items: { title: string; line: string }[]; className?: string }) {

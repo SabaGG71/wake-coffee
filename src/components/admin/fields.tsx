@@ -1,13 +1,14 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { createContext, useCallback, useContext, useId, useState } from "react"
+import { createContext, useCallback, useContext, useId, useRef, useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, ImageIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { thumbnail } from "@/lib/assets"
+import { photoAt, thumbnail } from "@/lib/assets"
 import { applies } from "@/cms/look"
 import { richToText } from "@/cms/rich"
 import { DEFAULT_LINK, NO_LINK, linkOptions } from "@/cms/links"
+import { leftOut } from "@/cms/own-code"
 import { normalizeHex } from "@/cms/palette"
 import { slugify } from "@/cms/paths"
 import { BACKGROUNDS, backgroundHex, isBackground, isDark } from "@/cms/surface"
@@ -34,6 +35,7 @@ export function emptyValue(field: Field): Value {
     case "text":
     case "slug":
     case "rich":
+    case "code":
       return ""
     case "image":
       return { src: "", alt: "" }
@@ -173,6 +175,52 @@ function RichField({ field, value, onChange }: { field: Field; value: Rich; onCh
   )
 }
 
+// ---- HTML and CSS -----------------------------------------------------------
+function CodeField({ field, value, onChange }: { field: Extract<Field, { type: "code" }>; value: string; onChange: OnChange }) {
+  const id = useId()
+  const [picking, setPicking] = useState(false)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const close = useCallback(() => setPicking(false), [])
+  const html = field.language === "html"
+
+  // Where the cursor was, or at the end.
+  const addPhoto = ({ src, alt }: Picked) => {
+    const at = input.current!.selectionEnd
+    const quote = (text = "") => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
+    onChange(`${value.slice(0, at)}<img src="${photoAt(src, 1200)}" alt="${quote(alt)}">${value.slice(at)}`)
+    setPicking(false)
+  }
+
+  return (
+    <div>
+      <Label htmlFor={id} field={field} />
+      <textarea
+        ref={input}
+        id={id}
+        value={value}
+        rows={html ? 14 : 10}
+        wrap="off"
+        spellCheck={false}
+        autoCapitalize="none"
+        autoCorrect="off"
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(inputClass, "resize-y overflow-auto py-2.5 font-mono text-[0.8125rem] leading-relaxed")}
+      />
+      <p aria-live="polite" className="text-xs leading-relaxed text-[#93370d] not-empty:mt-1.5">
+        {leftOut(value)}
+      </p>
+      {html && (
+        <>
+          <button type="button" onClick={() => setPicking(true)} className={cn(btn.base, btn.quiet, "mt-1 h-9 px-2.5")}>
+            <ImageIcon className="size-4" aria-hidden /> Add a photo
+          </button>
+          <PhotoPicker open={picking} current="" onClose={close} onPick={addPhoto} />
+        </>
+      )}
+    </div>
+  )
+}
+
 // ---- Photo -----------------------------------------------------------------
 // What stays in view where the photo is cropped: nine places, "x y" in percent.
 const PLACES = [
@@ -187,7 +235,16 @@ const PLACES = [
   ["100 100", "Bottom right"],
 ]
 
+// The one to show as chosen: a ready section can sit anywhere between them.
+const spot = (focus: string) => (focus || "50 50").split(" ").map(Number)
+function nearest(focus: string) {
+  const [x, y] = spot(focus)
+  const away = (place: string) => Math.hypot(spot(place)[0] - x, spot(place)[1] - y)
+  return PLACES.map(([place]) => place).reduce((best, place) => (away(place) < away(best) ? place : best))
+}
+
 function KeepInView({ value, onChange }: { value: string; onChange: (focus: string) => void }) {
+  const chosen = nearest(value)
   return (
     <div className="flex items-center gap-3">
       <div className="grid shrink-0 grid-cols-3 overflow-hidden rounded-md border border-ink/15 bg-white" role="radiogroup" aria-label="Keep in view" onKeyDown={moveWithArrows}>
@@ -196,14 +253,14 @@ function KeepInView({ value, onChange }: { value: string; onChange: (focus: stri
             key={label}
             type="button"
             role="radio"
-            aria-checked={value === place}
-            tabIndex={value === place ? 0 : -1}
+            aria-checked={chosen === place}
+            tabIndex={chosen === place ? 0 : -1}
             aria-label={label}
             title={label}
             onClick={() => onChange(place)}
             className="group flex size-6 items-center justify-center outline-none focus-visible:bg-mint"
           >
-            <span className={cn("size-1.5 rounded-full transition-[background-color,scale]", value === place ? "scale-150 bg-teal-deep" : "bg-ink/20 group-hover:bg-teal")} />
+            <span className={cn("size-1.5 rounded-full transition-[background-color,scale]", chosen === place ? "scale-150 bg-teal-deep" : "bg-ink/20 group-hover:bg-teal")} />
           </button>
         ))}
       </div>
@@ -733,6 +790,8 @@ export function FieldControl({ field, value, onChange }: { field: Field; value: 
       return <LinkField field={field} value={String(value ?? "")} onChange={onChange} />
     case "rich":
       return <RichField field={field} value={(value as Rich) ?? ""} onChange={onChange} />
+    case "code":
+      return <CodeField field={field} value={String(value ?? "")} onChange={onChange} />
     case "image":
       return <ImageField field={field} value={value as ImageValue} onChange={onChange} />
     case "select":

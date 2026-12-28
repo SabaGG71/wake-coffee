@@ -3,11 +3,12 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useId, useMemo, useState, useTransition } from "react"
-import { CheckCircle2Icon, LoaderCircleIcon, Trash2Icon } from "lucide-react"
+import { CheckCircle2Icon, LoaderCircleIcon } from "lucide-react"
 import { DESCRIPTION_MAX, PAGE_FIELDS, TITLE_MAX, pageDescription, pageTitle, type PageInfo, type PageInput } from "@/cms/pages"
 import { pageSlugProblem, type SlugPage } from "@/cms/paths"
 import type { CustomPage, ImageValue, Rich } from "@/cms/types"
-import { deletePage, savePage, setPagePublished } from "@/app/admin/page-actions"
+import { savePage, setPagePublished } from "@/app/admin/page-actions"
+import { DeletePage } from "@/components/admin/delete-page"
 import { FieldControl, SlugField, inputClass } from "@/components/admin/fields"
 import { Card, SaveBar, btn } from "@/components/admin/ui"
 import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard"
@@ -121,16 +122,6 @@ export function PageSettings({ page, others, builtIn, host, intro, photo, schema
     })
   }
 
-  const remove = () => {
-    if (!window.confirm(`Delete “${page.name}” and everything on it? This can’t be undone.`)) return
-    start(async () => {
-      const result = await deletePage(page.key)
-      if (!result.ok) return setStatus({ kind: "error", message: result.error })
-      router.push("/admin")
-      router.refresh()
-    })
-  }
-
   useUnsavedGuard(dirty)
 
   // Ctrl/Cmd + S saves.
@@ -212,9 +203,7 @@ export function PageSettings({ page, others, builtIn, host, intro, photo, schema
               Unpublish
             </button>
           )}
-          <button type="button" onClick={remove} disabled={pending} className={cn(btn.base, btn.danger)}>
-            <Trash2Icon className="size-4" aria-hidden /> Delete page
-          </button>
+          <DeletePage page={page} />
         </div>
       </Card>
 

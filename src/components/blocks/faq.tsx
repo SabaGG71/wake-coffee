@@ -1,8 +1,11 @@
+import Image from "next/image"
 import { PlusIcon } from "lucide-react"
 import { Heading, Section, type SectionProps } from "@/components/section"
 import { cn } from "@/lib/utils"
+import { findBrand } from "@/lib/assets"
 import type { BlockData } from "@/cms/blocks"
 import { RichText } from "@/cms/rich"
+import { isDarkBackground } from "@/cms/surface"
 import { cms, mark } from "@/cms/visual"
 
 type Props = SectionProps<BlockData<"faq">>
@@ -41,6 +44,36 @@ function Open({ k, s }: Pick<Props, "k" | "s">) {
   )
 }
 
+// The guest asks, the mascot answers. Every answer shows.
+function Chat({ k, s }: Pick<Props, "k" | "s">) {
+  const mascot = findBrand("mascot")
+  const asked = isDarkBackground(s.background) ? "bg-gold text-ink" : "bg-teal-deep text-white"
+  return (
+    <div className="on-light space-y-7">
+      {s.items.map((item, i) => (
+        <div key={i}>
+          <h3
+            className={cn("ml-auto w-fit max-w-[85%] rounded-[1.5rem] rounded-br-md border-2 border-ink px-5 py-3 font-heading text-lg leading-snug font-bold sm:px-6 sm:text-xl", asked)}
+            {...cms(k, `items.${i}.question`)}
+          >
+            {item.question}
+          </h3>
+          <div className="mt-3 flex items-end gap-3 sm:gap-4">
+            <span aria-hidden className="relative size-11 shrink-0 overflow-hidden rounded-full border-2 border-ink bg-tile sm:size-14">
+              {mascot && <Image src={mascot} alt="" width={801} height={900} sizes="96px" className="absolute top-[7%] left-1/2 h-auto w-[125%] max-w-none -translate-x-[53%]" />}
+            </span>
+            <RichText
+              value={item.answer}
+              edit={mark(k, `items.${i}.answer`)}
+              className="max-w-[34rem] space-y-3 rounded-[1.5rem] rounded-bl-md border-2 border-ink bg-white px-5 py-4 text-[1.0625rem] leading-[1.65] text-ink sm:px-6"
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function Faq({ k, s, site }: Props) {
   const heading = <Heading k={k} eyebrow={s.eyebrow} title={s.title} />
   return (
@@ -51,6 +84,11 @@ export function Faq({ k, s, site }: Props) {
             <div className="mb-10 text-center lg:mb-12">{heading}</div>
             <Folded k={k} s={s} />
           </div>
+        </div>
+      ) : s.design === "chat" ? (
+        <div className="shell grid gap-10 lg:grid-cols-[1fr_1.5fr] lg:gap-20">
+          <div>{heading}</div>
+          <Chat k={k} s={s} />
         </div>
       ) : s.design === "open" ? (
         <div className="shell">

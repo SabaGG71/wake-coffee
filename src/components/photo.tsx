@@ -6,7 +6,7 @@ import type { ImageValue } from "@/cms/types"
 
 type PhotoProps = {
   image: ImageValue
-  // What the photo should show, on the placeholder until there is one.
+  // What the photo should show, on its empty place in the editor.
   label: string
   sizes: string
   preload?: boolean
@@ -14,15 +14,21 @@ type PhotoProps = {
   still?: boolean
   // The whole picture, uncropped: a logo.
   whole?: boolean
+  // Zoomed in on the part to keep in view.
+  close?: boolean
   tone?: "sand" | "tile"
   className?: string
   // "section:path" for the editor's "Edit on the page" view (src/cms/visual.ts).
   edit?: string
 }
 
-export function Photo({ image, label, sizes, preload, still, whole, tone = "sand", className, edit }: PhotoProps) {
+// That part ends up in the middle, or as near to it as the edge of the photo lets it.
+const ZOOM = 2.1
+const origin = (at: string) => `${Math.min(100, Math.max(0, (ZOOM * Number(at) - 50) / (ZOOM - 1)))}%`
+
+export function Photo({ image, label, sizes, preload, still, whole, close, tone = "sand", className, edit }: PhotoProps) {
   const src = findPhoto(image.src)
-  const [x, y] = (image.focus ?? "").split(" ")
+  const [x, y] = (image.focus || "50 50").split(" ")
 
   return (
     <div className={cn("relative overflow-hidden", className)} data-cms={edit}>
@@ -34,7 +40,7 @@ export function Photo({ image, label, sizes, preload, still, whole, tone = "sand
           sizes={still ? "160px" : sizes}
           preload={preload && !still}
           className={whole ? "object-contain" : "object-cover"}
-          style={y ? { objectPosition: `${x}% ${y}%` } : undefined}
+          style={{ objectPosition: `${x}% ${y}%`, ...(close && { scale: ZOOM, transformOrigin: `${origin(x)} ${origin(y)}` }) }}
         />
       ) : (
         <div
@@ -43,8 +49,8 @@ export function Photo({ image, label, sizes, preload, still, whole, tone = "sand
             tone === "sand" ? "bg-sand" : "bg-tile",
           )}
         >
-          <ImageIcon className="size-8 stroke-[1.5]" aria-hidden />
-          <span className="text-[15px] font-medium">{label}</span>
+          <ImageIcon className="size-8 stroke-[1.5] in-data-live:hidden" aria-hidden />
+          <span className="text-[15px] font-medium in-data-live:hidden">{label}</span>
         </div>
       )}
     </div>

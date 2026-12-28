@@ -1,13 +1,15 @@
 import Link from "next/link"
 import type { Metadata } from "next"
-import { ArrowRightIcon, FileTextIcon, HomeIcon, ImageIcon, MousePointerClickIcon, PlusIcon, ReceiptTextIcon, SettingsIcon, UtensilsIcon } from "lucide-react"
+import { HomeIcon, ImageIcon, MousePointerClickIcon, PlusIcon, ReceiptTextIcon, SettingsIcon, UtensilsIcon } from "lucide-react"
 import { listEdits, readPages } from "@/cms/content"
 import { listUploads } from "@/cms/media"
 import { SECTIONS } from "@/cms/sections"
 import { PAGES } from "@/cms/types"
 import { db } from "@/db"
+import { MadePages } from "@/components/admin/made-pages"
+import { PageCard } from "@/components/admin/page-card"
 import { Screen } from "@/components/admin/screen"
-import { Badge, Card, PageHeader, btn, timeAgo } from "@/components/admin/ui"
+import { Card, PageHeader, btn, timeAgo } from "@/components/admin/ui"
 import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Overview" }
@@ -17,36 +19,6 @@ const ICONS: Record<(typeof PAGES)[number]["key"], typeof HomeIcon> = {
   menu: UtensilsIcon,
   quote: ReceiptTextIcon,
   settings: SettingsIcon,
-}
-
-function PageCard({ href, icon: Icon, title, badge, description, note }: {
-  href: string
-  icon: typeof HomeIcon
-  title: string
-  badge?: React.ReactNode
-  description: string
-  note?: string
-}) {
-  return (
-    <Link href={href} className="group rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal">
-      <Card className="flex h-full items-start gap-4 p-5 transition-[border-color,box-shadow] group-hover:border-teal/40 group-hover:shadow-[0_4px_16px_-6px_rgba(0,16,27,0.12)]">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-mint text-teal-deep">
-          <Icon className="size-5" aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center justify-between gap-3">
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-              <span className="min-w-0 font-heading text-[1.0625rem] font-semibold break-words text-ink">{title}</span>
-              {badge}
-            </span>
-            <ArrowRightIcon className="size-4 shrink-0 text-slate/50 transition-transform group-hover:translate-x-0.5 group-hover:text-teal-deep" aria-hidden />
-          </span>
-          <span className="mt-1 block text-sm leading-relaxed break-words text-slate">{description}</span>
-          {note && <span className="mt-3 block text-xs text-slate/80">{note}</span>}
-        </span>
-      </Card>
-    </Link>
-  )
 }
 
 export default function OverviewScreen() {
@@ -124,25 +96,7 @@ async function Overview() {
         />
       </div>
 
-      {made.length > 0 && (
-        <section className="mt-10" aria-labelledby="your-pages">
-          <h2 id="your-pages" className="font-heading text-[1.0625rem] font-semibold text-ink">
-            Your pages
-          </h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            {made.map((page) => (
-              <PageCard
-                key={page.key}
-                href={`/admin/pages/${page.key}`}
-                icon={FileTextIcon}
-                title={page.name}
-                badge={page.status === "published" ? <Badge tone="edited">Live</Badge> : <Badge tone="draft">Draft</Badge>}
-                description={page.slug ? `/${page.slug}` : "No web address yet"}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+      <MadePages pages={made.map(({ key, name, slug, status }) => ({ key, name, slug, status }))} />
 
       <div className="mt-10 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Card>

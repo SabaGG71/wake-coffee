@@ -132,6 +132,7 @@
   --color-ink: var(--wake-ink);
   --color-slate: var(--wake-slate);
   --color-gold: var(--wake-gold);
+  --frame: var(--wake-ink);
   --primary: #21857a;
   --primary-foreground: #ffffff;
   --button-hover: #0a6b60;
@@ -192,6 +193,63 @@
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* A section from the client's own code, before it has any style: the type of
+   the site. Their CSS isn't in a layer, so whatever it says wins. */
+@layer components {
+  .own-code {
+    font-size: 1.0625rem;
+    line-height: 1.7;
+    :is(h1, h2, h3, h4, h5, h6) {
+      font-family: var(--font-heading);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      text-wrap: balance;
+    }
+    :is(h1, h2) {
+      font-size: clamp(2.25rem, 4.6vw, 3.75rem);
+    }
+    h3 {
+      font-size: 1.5rem;
+    }
+    :is(h2, h3, h4, h5, h6):not(:first-child) {
+      margin-top: 2rem;
+    }
+    :is(p, ul, ol, dl, table, blockquote, figure, pre, form):not(:first-child) {
+      margin-top: 1rem;
+    }
+    ul {
+      padding-left: 1.4em;
+      list-style: disc;
+    }
+    ol {
+      padding-left: 1.4em;
+      list-style: decimal;
+    }
+    a {
+      font-weight: 600;
+      color: var(--color-teal-deep);
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+    :is(th, td) {
+      border-bottom: 1px solid var(--color-ink);
+      padding: 0.75rem 1rem 0.75rem 0;
+      text-align: left;
+    }
+    :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="submit"]) {
+      border: 1px solid var(--wake-ink);
+      border-radius: 0.5rem;
+      background: #ffffff;
+      padding: 0.6rem 0.8rem;
+      color: var(--wake-ink);
+    }
+    :is(iframe, video, img, svg) {
+      max-width: 100%;
+    }
   }
 }
 

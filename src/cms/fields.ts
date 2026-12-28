@@ -15,7 +15,9 @@ import {
   photoFrame,
   photoShape,
   photoSide,
+  photoZoom,
   space,
+  width,
 } from "@/cms/look"
 import type { Field, ImageValue, Rich } from "@/cms/types"
 
@@ -23,11 +25,12 @@ export { applies }
 
 type When = Field["when"]
 
-export const text = (key: string, label: string, help?: string): Field => ({ type: "text", key, label, help })
+export const text = (key: string, label: string, help?: string, when?: When): Field => ({ type: "text", key, label, help, when })
 export const area = (key: string, label: string, help?: string): Field => ({ type: "text", key, label, help, multiline: true })
+export const code = (key: "html" | "css", label: string, help: string): Field => ({ type: "code", key, label, help, language: key })
 export const rich = (key: string, label: string, help?: string): Field => ({ type: "rich", key, label, help })
 export const image = (key: string, label: string, help?: string, when?: When): Field => ({ type: "image", key, label, help, when })
-export const toggle = (key: string, label: string, help?: string): Field => ({ type: "toggle", key, label, help })
+export const toggle = (key: string, label: string, help?: string, when?: When): Field => ({ type: "toggle", key, label, help, when })
 export const link = (key: string, label: string, help?: string): Field => ({ type: "link", key, label, help })
 export const maybeLink = (key: string, label: string, help?: string): Field => ({ type: "link", key, label, help, optional: true })
 export const select = (key: string, label: string, options: [string, string][], help?: string, when?: When): Field => ({
@@ -62,6 +65,8 @@ export const TOP_DESIGNS = {
   card: "In a box",
   photos: "Three photos",
   wide: "Wide photo",
+  window: "In the cart window",
+  wave: "Photo under a wave",
   words: "Words only",
 }
 
@@ -77,10 +82,10 @@ export const topDesign: Field[] = [
   designs(...(Object.entries(TOP_DESIGNS) as [string, string][])),
   background(),
   boxColor("mint", ["design", "card"]),
-  photoSide(["design", "split", "card", "photos", "form"]),
+  photoSide(["design", "split", "card", "photos", "form", "window"]),
   photoShape(["design", "split"]),
   photoFrame(["design", "split", "wide", "photos"]),
-  align(["design", "words", "wide"]),
+  align(["design", "words", "wide", "wave"]),
   headingSize(),
   space(),
 ]
@@ -115,9 +120,9 @@ export const reviewFields: Field[] = [
   ),
   text("rating", "Line about your rating", "For example 4.9 on Google, 120 reviews. Only what’s true today. Leave empty for none."),
   image("photo", "Photo", undefined, ["design", "photo"]),
-  designs(["big", "Big quotes"], ["cards", "Cards"], ["one", "One big review"], ["photo", "With a photo"]),
+  designs(["big", "Big quotes"], ["postcards", "Postcards"], ["cards", "Cards"], ["one", "One big review"], ["photo", "With a photo"]),
   background(),
-  boxColor("white", ["design", "cards"]),
+  boxColor("white", ["design", "cards", "postcards"]),
   columns(2, 3)(["design", "cards"]),
   photoSide(["design", "photo"]),
   headingSize(),
@@ -145,10 +150,10 @@ export const photoItems = list(
   { max: 12 },
 )
 export const photoDesign: Field[] = [
-  designs(["mosaic", "Different sizes"], ["even", "All the same"], ["tall", "Tall photos"]),
+  designs(["mosaic", "Different sizes"], ["wave", "In a wave"], ["even", "All the same"], ["tall", "Tall photos"]),
   background(),
   columns(2, 3, 4)(["design", "even", "tall"]),
-  photoFrame(["design", "even", "tall"]),
+  photoFrame(["design", "even", "tall", "wave"]),
   headingSize(),
   space(),
 ]
@@ -159,4 +164,4 @@ export const photoLook = { design: "mosaic", columns: "3", photoFrame: "line", .
 export const points = list("points", "Short points under the text", "point", [text("title", "Title"), text("line", "Line")], { titleKey: "title", max: 4 })
 export const besidePhoto: Field[] = [photoSide(), photoShape(), photoFrame()]
 
-export { align, background, boxColor, buttonLook, columns, designs, everySection, eyebrow, headingSize, look, noPhoto, photoFrame, photoShape, photoSide, secondButton, space, title }
+export { align, background, boxColor, buttonLook, columns, designs, everySection, eyebrow, headingSize, look, noPhoto, photoFrame, photoShape, photoSide, photoZoom, secondButton, space, title, width }

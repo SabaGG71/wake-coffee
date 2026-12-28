@@ -5,7 +5,7 @@
 // template too: a copy of it can go on any page.
 // Also the first section of a page made in the editor (PAGE_HEADER, stored as
 // "header.<id>"): every such page has exactly one, and it can't be removed.
-import type { Field, Row, SectionDef, TableValue } from "@/cms/types"
+import type { Field, ImageValue, Row, SectionDef, TableValue } from "@/cms/types"
 import { SECTIONS, findSection, type SectionData, type SectionKey } from "@/cms/sections"
 import { ITEM_LABELS, ITEM_PARTS, isBlockKey, isCustomPage, isHeaderKey, isLayoutPage, layoutOf, pageOfHeader, type LayoutPage } from "@/cms/layout"
 import { DEFAULT_LINK, FORM_LINK, NO_LINK, PHONE_LINK, anchorFor } from "@/cms/links"
@@ -26,7 +26,30 @@ export const SAMPLE = {
   service: "Say what makes it worth booking. What do you bring, and how does it work on the day?",
   event: "Say how it goes at this kind of event. When do you arrive, what do guests get, and what do people love about it?",
   rows: ["First row", "Second row", "Third row"],
+  html: `<div class="note">
+  <h2>Your own section.</h2>
+  <p>Change this code, or paste yours over it.</p>
+  <a class="note-button" href="#quote">Get my custom quote</a>
+</div>`,
 }
+const SAMPLE_CSS = `.note {
+  padding: 3rem 1.5rem;
+  border: 2px solid var(--wake-ink);
+  border-radius: 1.75rem;
+  background: #ffffff;
+  box-shadow: 10px 10px 0 var(--wake-ink);
+  text-align: center;
+}
+
+.note-button {
+  display: inline-block;
+  margin-top: 1.5rem;
+  padding: 0.875rem 1.75rem;
+  border-radius: 1rem;
+  background: var(--wake-teal);
+  color: #ffffff;
+  text-decoration: none;
+}`
 const SAMPLES = new Set(Object.values(SAMPLE).flat())
 
 // Whether a section still shows any of it, wherever it sits in the data.
@@ -42,8 +65,8 @@ function blockType<D extends Record<string, unknown>>(def: { label: string; desc
 const CTA = "Get my custom quote"
 const button = [f.text("button", "Button", "Leave empty for no button."), f.link("buttonLink", "Button opens")]
 
-export type Point = { title: string; line: string; image?: { src: string; alt: string }; link?: string }
-export const point = (title: string, line: string) => ({ title, line, image: f.noPhoto, link: NO_LINK })
+export type Point = { title: string; line: string; image?: ImageValue; link?: string }
+export const point = (title: string, line: string): Point => ({ title, line, image: f.noPhoto, link: NO_LINK })
 
 export const BLOCK_TYPES = {
   textPhoto: blockType({
@@ -57,10 +80,10 @@ export const BLOCK_TYPES = {
       f.points,
       ...button,
       ...f.secondButton,
-      f.designs(["beside", "Photo beside"], ["card", "In a box"], ["wide", "Wide photo"], ["words", "Words only"]),
+      f.designs(["beside", "Photo beside"], ["window", "In the cart window"], ["card", "In a box"], ["wide", "Wide photo"], ["words", "Words only"]),
       f.background(),
       f.boxColor("white", ["design", "card"]),
-      f.photoSide(["design", "beside", "card"]),
+      f.photoSide(["design", "beside", "card", "window"]),
       f.photoShape(["design", "beside"]),
       f.photoFrame(["design", "beside", "wide"]),
       f.align(["design", "words"]),
@@ -108,15 +131,28 @@ export const BLOCK_TYPES = {
         [
           f.text("title", "Title"),
           f.area("line", "Line"),
-          f.image("image", "Photo", "Shows in the design with photos."),
+          f.image("image", "Photo", "Shows in the designs with photos."),
           f.maybeLink("link", "Opens", "Makes the title a link, for example to a page about it."),
         ],
         { titleKey: "title", max: 8 },
       ),
-      f.designs(["lines", "Simple"], ["boxes", "Boxes"], ["steps", "Numbered steps"], ["rows", "Rows beside the heading"], ["photos", "With photos"]),
+      f.text("between", "Word between them", undefined, ["design", "pair"]),
+      f.designs(
+        ["lines", "Simple"],
+        ["boxes", "Boxes"],
+        ["steps", "Numbered steps"],
+        ["stamps", "Stamp card"],
+        ["board", "Hanging sign"],
+        ["rows", "Rows beside the heading"],
+        ["photos", "With photos"],
+        ["cups", "Cups from above"],
+        ["pair", "This or that"],
+      ),
       f.background(),
-      f.boxColor("white", ["design", "boxes", "photos"]),
-      f.columns(2, 3, 4)(["design", "lines", "boxes", "steps", "photos"]),
+      f.boxColor("white", ["design", "boxes", "photos", "stamps", "board", "pair"]),
+      f.boxColor("white", ["design", "cups"], "Color of the saucers"),
+      f.photoZoom(["design", "cups"]),
+      f.columns(2, 3, 4)(["design", "lines", "boxes", "steps", "photos", "cups"]),
       f.headingSize(),
       f.space(),
     ],
@@ -125,8 +161,10 @@ export const BLOCK_TYPES = {
       title: "What you can count on.",
       intro: "",
       items: SAMPLE.points.map((title): Point => point(title, SAMPLE.point)),
+      between: "or",
       design: "lines",
       boxColor: "white",
+      photoZoom: "close",
       columns: "3",
       ...f.look(),
     },
@@ -153,7 +191,7 @@ export const BLOCK_TYPES = {
       f.eyebrow,
       f.title,
       f.list("items", "Questions", "question", [f.text("question", "Question"), f.rich("answer", "Answer")], { titleKey: "question" }),
-      f.designs(["side", "Beside the heading"], ["center", "In the middle"], ["open", "All answers showing"]),
+      f.designs(["side", "Beside the heading"], ["chat", "Like a chat"], ["center", "In the middle"], ["open", "All answers showing"]),
       f.background(),
       f.headingSize(),
       f.space(),
@@ -175,9 +213,11 @@ export const BLOCK_TYPES = {
       ...button,
       f.toggle("phone", "Show the phone number too"),
       f.image("photo", "Photo", undefined, ["design", "photo"]),
-      f.designs(["box", "In a box"], ["band", "Across the page"], ["photo", "With a photo"]),
+      f.toggle("mascot", "Show the mascot", undefined, ["design", "awning", "wave"]),
+      f.designs(["box", "In a box"], ["awning", "Under an awning"], ["wave", "On a wave"], ["band", "Across the page"], ["photo", "With a photo"]),
       f.background(),
-      f.boxColor("mint", ["design", "box", "photo"]),
+      f.boxColor("mint", ["design", "box", "photo", "awning"]),
+      f.boxColor("mint", ["design", "wave"], "Color of the wave"),
       f.photoSide(["design", "photo"]),
       f.headingSize(),
       f.space(),
@@ -189,6 +229,7 @@ export const BLOCK_TYPES = {
       buttonLink: DEFAULT_LINK,
       phone: false,
       photo: f.noPhoto,
+      mascot: true,
       design: "box",
       boxColor: "mint",
       photoSide: "right",
@@ -199,15 +240,18 @@ export const BLOCK_TYPES = {
     label: "Big statement",
     description: "One bold line across the page, like “Good Food Doesn’t Lie.”",
     fields: [
-      f.text("title", "Big line"),
+      f.text("title", "Big line", "In the design with a photo in the letters, one or two short words look best."),
       f.area("body", "Line under it", "Leave empty for none."),
-      f.toggle("mascot", "Show the mascot"),
+      f.toggle("mascot", "Show the mascot", undefined, ["design", "line"]),
+      f.image("photo", "Photo in the letters", undefined, ["design", "letters"]),
+      f.designs(["line", "Big line"], ["bubble", "The mascot says it"], ["letters", "Photo in the letters"]),
       f.background("gold"),
-      f.align(),
+      f.align(["design", "line", "letters"]),
+      f.photoZoom(["design", "letters"]),
       f.headingSize(),
       f.space(),
     ],
-    defaults: { title: "Good coffee, good people.", body: SAMPLE.line, mascot: true, align: "left", ...f.look("gold") },
+    defaults: { title: "Good coffee, good people.", body: SAMPLE.line, mascot: true, photo: f.noPhoto, design: "line", align: "left", photoZoom: "normal", ...f.look("gold") },
   }),
   names: blockType({
     label: "Names and logos",
@@ -239,6 +283,19 @@ export const BLOCK_TYPES = {
       } as TableValue,
       ...f.look(),
     },
+  }),
+  code: blockType({
+    label: "Your own code",
+    description: "A section from your own HTML and CSS.",
+    fields: [
+      f.text("title", "Name", "Only you see it, in the list of sections."),
+      f.code("html", "HTML", "Paste it or type it. The page has its main heading already, so start with <h2>. A link to #quote opens the quote form."),
+      f.code("css", "CSS", "It only changes this section. The colors of the site work too: var(--wake-teal), and the same with teal-deep, seafoam, gold, paper or ink."),
+      f.width(),
+      f.background(),
+      f.space(),
+    ],
+    defaults: { title: "", html: SAMPLE.html, css: SAMPLE_CSS, width: "page", background: "paper", space: "normal" },
   }),
 }
 

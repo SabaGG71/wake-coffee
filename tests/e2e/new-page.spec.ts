@@ -1,4 +1,4 @@
-import { changeSettings, expect, makePage, publish, seo, sitemap, slugOf, test, unique } from "./editor"
+import { changeSettings, expect, makePage, publish, seo, sitemap, slugOf, test, unique, type Made } from "./editor"
 
 const NOT_FOUND = "This page could not be found."
 
@@ -154,10 +154,43 @@ test("unpublishing takes it off the site, deleting removes it for good", async (
 
   await page.goto(`/admin/pages/${made.key}/settings`)
   await page.getByRole("button", { name: "Delete page" }).click()
+  await page.getByRole("dialog", { name: `Delete “${made.name}”?` }).getByRole("button", { name: "Delete it" }).click()
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible()
   await expect(page.getByRole("link", { name: made.name })).toHaveCount(0)
   await page.goto(`/admin/pages/${made.key}`)
   await expect(page.getByText(NOT_FOUND)).toBeVisible()
+})
+
+test("whole pages are deleted from the Overview, after asking", async ({ page, visitor, request }) => {
+  const live = await makePage(page, "A service")
+  await publish(page, live)
+  const draft = await makePage(page, "Blank")
+  await page.goto("/admin")
+  const remove = (made: Made) => page.getByRole("button", { name: `Delete “${made.name}”` })
+
+  await remove(live).click()
+  const asked = page.getByRole("dialog", { name: `Delete “${live.name}”?` })
+  await expect(asked).toContainText(`/${live.slug} stops working right away`)
+  await asked.getByRole("button", { name: "Keep it" }).click()
+  await expect(asked).toBeHidden()
+  expect((await request.get(`/${live.slug}`)).status()).toBe(200)
+
+  // One right after the other: neither comes back.
+  for (const made of [live, draft]) {
+    await remove(made).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Delete it" }).click()
+    await expect(page.getByRole("status")).toHaveText(`“${made.name}” is deleted.`)
+    await expect(remove(made)).toHaveCount(0)
+  }
+  await expect(remove(live)).toHaveCount(0)
+  for (const made of [live, draft]) await expect(page.getByRole("link", { name: made.name })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible()
+  for (const made of [live, draft]) await expect(page.getByText(made.name)).toHaveCount(0)
+
+  await visitor.goto(`/${live.slug}`)
+  await expect(visitor.getByText(NOT_FOUND)).toBeVisible()
+  expect(await sitemap(request)).not.toContain(`/${live.slug}`)
 })
 
 test("a copy has the same sections but its own words", async ({ page }) => {

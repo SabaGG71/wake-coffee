@@ -45,8 +45,8 @@ GitHub runs all three on every push (`.github/workflows/checks.yml`). When a tes
 The client edits every text, photo and design on the site at `/admin` (one login), and can add sections and pages:
 
 - **Edit on the page** (`/admin/visual`): the page in a frame (`/admin/preview`), with the hidden sections in it, marked. Click text and type, click a photo to swap it, click a section's empty space for its content and design in a side panel. Pointing at a section shows its toolbar: edit, move up or down, duplicate, hide or show, delete, add a section below. Every change shows at once, Undo and Redo step through them, and one Save puts them all on the site.
-- **Add a section**: about forty ready sections as pictures of the real thing, plus the designs for the top of the page.
-- **New pages** (`/admin/pages/new`): the client makes a page from a ready layout or copies any page, fills it in as a draft and publishes it. See "Pages made in the editor" below.
+- **Add a section**: more than fifty ready sections as pictures of the real thing, plus the designs for the top of the page. "Your own code" makes one from pasted HTML and CSS.
+- **New pages** (`/admin/pages/new`): the client makes a page from a ready layout or copies any page, fills it in as a draft and publishes it. A page is copied or deleted from its card on the Overview too. See "Pages made in the editor" below.
 - **Forms** (`/admin/pages/home` and so on): each page's sections in order, with arrows to move them, Hide/Show, Duplicate, and "Add a section". Every part opens as a form with rich text (Tiptap: bold, italic, links, lists, colors), a photo picker, lists that can be added to and reordered, and the package comparison table.
 
 How it fits together:
@@ -55,8 +55,9 @@ How it fits together:
 - `src/cms/content.ts` reads the rows: the site through one cached query (`"use cache"`, tag `cms`), the editor without a cache. Every save ends with `refreshSite()` (`src/cms/refresh.ts`), so the next visit shows the change.
 - `src/cms/rows.ts` turns rows into pages: what a section says, which sections a page has, where the pages are. `src/cms/draft.ts` is what the editor does to them (add, copy, move, hide, delete, undo). Both are pure functions, used on the server, in the browser and in the tests.
 - `src/components/page-view.tsx` draws a page from the rows. Sections get everything as props (`k` their key, `s` what they say, `site` the rest) and load nothing themselves, so the site on the server and the editor in the browser draw exactly the same thing. That's also how the pictures of ready sections are made.
-- `src/cms/sections.ts`: the site's own sections, their fields and defaults (today's copy from `src/content`). `src/cms/blocks.ts`: the sections that can be added, which are nine types of their own plus copies of the site's own ones. An added section is stored as `block.<8 hex>` with its type and page. It can be deleted. The site's own sections can only be hidden.
+- `src/cms/sections.ts`: the site's own sections, their fields and defaults (today's copy from `src/content`). `src/cms/blocks.ts`: the sections that can be added, which are ten types of their own plus copies of the site's own ones. An added section is stored as `block.<8 hex>` with its type and page. It can be deleted. The site's own sections can only be hidden.
 - `src/cms/presets.ts`: the ready sections in "Add a section". Each one is a type with a design, colors and words to start from.
+- `src/cms/own-code.ts`: the section made from the client's own HTML and CSS. It's stored as typed and cleaned every time it's drawn, on the site and in the editor. Only listed tags and attributes get through (`sanitize-html`), so JavaScript never runs. Every CSS selector gets the section's own in front (`postcss`), so its styles can't reach the rest of the page. `tests/unit/own-code.spec.ts` checks both.
 - `src/cms/look.ts`: the fields under "Design" (background, heading size, room around, alignment, photo shape and so on). A field can depend on the chosen design (`when`).
 - `src/cms/surface.ts`: a background sets the color of the text, links and buttons on it, so they can be read on any color. `tests/unit/surface.spec.ts` checks that.
 - `src/cms/save.ts` and `src/cms/normalize.ts`: every save is checked and cleaned on the server against the section's fields (links limited to http(s), mailto, tel and site paths).
@@ -77,6 +78,7 @@ To add a field to a section: add it to the section in `sections.ts` or `blocks.t
 - It is stored in `wake_content` like everything else, so a new page needs no database change: `page.<8 hex>` has its name, address, draft or published, and what Google sees (`src/cms/pages.ts`). `header.<same hex>` is the top of the page with the main heading. Its sections are ordinary `block.*` rows, and `layout.page.<hex>` keeps their order. The homepage's quote form always closes the page.
 - Server Actions: `src/app/admin/page-actions.ts`. Drafts are only visible in the editor (`/admin/preview/page.<hex>`). Edits to a published page go live on Save.
 - Buttons and links store the page's key, not its address, so they follow a rename. A button to a page that was deleted or unpublished goes to the quote page.
+- Deleting a page (`deletePage`) removes its rows for good, after a window asks. Photos uploaded for it stay in the library.
 - To add a ready layout, add an entry to `STARTERS`. Text inside `SAMPLE` (`src/cms/blocks.ts`) is example text: the editor marks it until it's replaced, and reminds the client before publishing.
 
 Environment (local `.env.local`, never committed; the same four in Vercel):
@@ -90,7 +92,7 @@ AUTH_SECRET=...                    # 32+ random characters; changing it signs ev
 
 ## Photos
 
-- `public/photos/`: web versions (upright, max 2400px, WebP q80). Reference them by file name without the extension, e.g. `<Photo name="wake-iced-latte" … />`. A missing file shows a labelled placeholder instead of breaking.
+- `public/photos/`: web versions (upright, max 2400px, WebP q80). Reference them by file name without the extension, e.g. `<Photo name="wake-iced-latte" … />`. An empty place for a photo has its label in the editor and nothing on the site.
 - `media/originals/`: the full-size files as the client sent them. Git-ignored. Many were sideways or upside down (orientation data was lost on export), so do not copy them straight into `public`.
 - `public/brand/`: mascot, WAKE wordmark, and the Mobile Café badge cut to transparent in light teal, brand teal and white.
 - After adding or changing a photo, run `node scripts/images/variants.mjs`. It saves each file in six widths (`name.w640.webp` and so on) and `src/lib/image-loader.ts` serves those, so the site never uses Vercel's image optimizer (the Hobby quota ran out on 2026-11-20 and returned 402s).

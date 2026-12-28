@@ -36,6 +36,7 @@ export function contrast(a: string, b: string) {
   return (x + 0.05) / (y + 0.05)
 }
 
+const PAPER = "#fbf9f5"
 const INK = "#00101b"
 const NAVY = "#002d3f"
 const SLATE = "#2c4954"
@@ -50,6 +51,7 @@ const WHITE = "#ffffff"
 const readable = (on: string, enough: number, colors: string[]) => colors.find((c) => contrast(c, on) >= enough) ?? colors[colors.length - 1]
 
 export const isDark = (hex: string) => contrast(WHITE, hex) > contrast(INK, hex)
+export const isDarkBackground = (value: string | undefined) => isDark(backgroundHex(value ?? "") ?? PAPER)
 
 // Smaller text on a dark background: softer where there's contrast to spare.
 const softWhite = (against: number) => (against >= 12 ? "rgb(255 255 255 / 0.7)" : against >= 5.5 ? "rgb(255 255 255 / 0.88)" : WHITE)
@@ -75,10 +77,13 @@ function colorsOn(hex: string): Record<string, string> {
   }
 }
 
-const ON_PAPER = colorsOn("#fbf9f5")
+const ON_PAPER = colorsOn(PAPER)
 
 // A box inside a section: it has a color of its own even when that's the page's.
-export const boxSurface = (value: string | undefined): CSSProperties => surface(value) ?? { backgroundColor: "#fbf9f5" }
+// Its outline and shadow are ink, but in a dark section a dark box takes the
+// color of the text around it: ink wouldn't show there.
+export const boxSurface = (value: string | undefined): CSSProperties =>
+  ({ ...(surface(value) ?? { backgroundColor: PAPER }), ...(isDarkBackground(value) && { "--frame": "var(--around, var(--wake-ink))" }) }) as CSSProperties
 
 // What to put on the element that has the background: the color, and only those
 // text colors that differ from the site's own.

@@ -82,7 +82,8 @@ export async function uploadUsage(id: string): Promise<string[]> {
   const rows = await requireDb()
     .select({ key: content.key })
     .from(content)
-    .where(sql`${content.data}::text like ${`%media:${id}%`}`)
+    // In a photo field, or by its address in a section's own code.
+    .where(sql`${content.data}::text like ${`%${id}%`}`)
   return rows.map((r) => r.key)
 }
 

@@ -5,6 +5,7 @@ import { builtInPhotos } from "@/lib/assets"
 import { normalizeHex, paletteHex } from "@/cms/palette"
 import { isBackground } from "@/cms/surface"
 import { fieldAt } from "@/cms/visual"
+import { MAX_CODE } from "@/cms/own-code"
 import { slugify } from "@/cms/paths"
 import { DEFAULT_LINK, NO_LINK, isLinkTarget } from "@/cms/links"
 
@@ -100,6 +101,9 @@ export function cleanField(field: Field, value: unknown): unknown {
       return isLinkTarget(value) ? value : field.optional ? NO_LINK : DEFAULT_LINK
     case "rich":
       return cleanRich(value)
+    // What it can do on the page is decided when it's drawn.
+    case "code":
+      return str(value, MAX_CODE).replace(/\r\n?/g, "\n")
     case "image": {
       const v = (value ?? {}) as { src?: unknown; alt?: unknown; focus?: unknown }
       const src = str(v.src, 120)

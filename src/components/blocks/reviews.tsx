@@ -1,5 +1,6 @@
 import { StarIcon } from "lucide-react"
 import { CARD, Heading, OUTLINED, Section, columnsFor, type SectionProps } from "@/components/section"
+import { Postcards } from "@/components/blocks/postcards"
 import { Photo } from "@/components/photo"
 import { cn } from "@/lib/utils"
 import type { BlockData } from "@/cms/blocks"
@@ -161,6 +162,8 @@ export function Reviews({ k, s, site }: SectionProps<Data>) {
         {headed && <div className={cn("mb-10", s.title && "lg:mb-12", s.design === "one" && "text-center")}>{heading}</div>}
         {!quotes.length ? (
           <p className="text-slate">No reviews here yet, so visitors don’t see this section. Add the first one in the panel.</p>
+        ) : s.design === "postcards" ? (
+          <Postcards k={k} quotes={quotes} color={s.boxColor} site={site} />
         ) : s.design === "cards" ? (
           <Cards k={k} s={s} quotes={quotes} />
         ) : s.design === "one" ? (

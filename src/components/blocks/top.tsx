@@ -1,5 +1,7 @@
 import Image from "next/image"
-import { Action, BIG_CARD, PHOTO_FRAMES, PHOTO_SHAPES, SMALL_FRAMES, Section, type SectionProps } from "@/components/section"
+import { Action, BIG_CARD, PHOTO_FRAMES, PHOTO_SHAPES, SMALL_FRAMES, Section, hasPlace, roomOf, type SectionProps } from "@/components/section"
+import { CartWindow } from "@/components/blocks/awning"
+import { Wave } from "@/components/blocks/wave"
 import { Photo } from "@/components/photo"
 import { QuoteForm } from "@/components/quote-form"
 import { cn } from "@/lib/utils"
@@ -8,11 +10,11 @@ import type { HeaderData } from "@/cms/blocks"
 import { FORM_LINK, hrefOf } from "@/cms/links"
 import { RichText } from "@/cms/rich"
 import type { SectionData } from "@/cms/sections"
-import { boxSurface } from "@/cms/surface"
+import { backgroundHex, boxSurface } from "@/cms/surface"
 import { cms, mark } from "@/cms/visual"
 
 // The first section of the home page and of every page made in the editor: the
-// page's one main heading, a few lines, and one of six designs around them.
+// page's one main heading, a few lines, and one of eight designs around them.
 // Its main button never leaves a made page: it scrolls to the quote form.
 
 type Button = { field: string; label: string; href: string | null; look?: string }
@@ -122,16 +124,22 @@ const CORNER = "-top-6 -left-3 sm:-left-6"
 // Words on one side, one photo or three on the other.
 function Split({ k, s, site, buttons, home }: Props) {
   const three = s.design === "photos"
+  const cart = s.design === "window"
   const left = s.photoSide === "left"
-  const upright = s.photoShape !== "wide"
-  const photo = three || Boolean(s.photo.src)
+  const upright = !cart && s.photoShape !== "wide"
+  const photos = [
+    { field: "photo", image: s.photo, label: "Main photo" },
+    { field: "photo2", image: s.photo2, label: "Second photo" },
+    { field: "photo3", image: s.photo3, label: "Third photo" },
+  ].filter(({ image }) => hasPlace(image, site))
+  const photo = three ? photos.length > 0 : cart ? hasPlace(s.photo, site) : Boolean(s.photo.src)
   const frame = three ? cn("rounded-[1.5rem]", SMALL_FRAMES[s.photoFrame]) : ""
   return (
     <div
       className={cn(
         "shell grid items-center lg:gap-16",
         home ? "gap-14" : "gap-12",
-        photo && (left ? "lg:grid-cols-[1fr_1.05fr]" : home && !three ? "lg:grid-cols-[1.1fr_1fr]" : "lg:grid-cols-[1.05fr_1fr]"),
+        photo && (left ? "lg:grid-cols-[1fr_1.05fr]" : home && !three && !cart ? "lg:grid-cols-[1.1fr_1fr]" : "lg:grid-cols-[1.05fr_1fr]"),
       )}
     >
       <div className={cn(!photo && "max-w-4xl")}>
@@ -145,20 +153,33 @@ function Split({ k, s, site, buttons, home }: Props) {
         <div className={cn("relative mx-auto w-full pr-2.5", !three && upright ? "max-w-[34rem]" : "pb-2.5", left ? "lg:order-first lg:ml-0" : "lg:mr-0")}>
           {three ? (
             <div className="grid aspect-square grid-cols-2 grid-rows-2 gap-3 sm:gap-4 lg:gap-5">
-              {([s.photo, s.photo2, s.photo3] as const).map((image, i) => (
+              {photos.map(({ field, image, label }, i) => (
                 <Photo
-                  key={i}
+                  key={field}
                   image={image}
-                  edit={mark(k, i ? `photo${i + 1}` : "photo")}
-                  label={["Main photo", "Second photo", "Third photo"][i]}
+                  edit={mark(k, field)}
+                  label={label}
                   sizes="(min-width: 1024px) 20rem, 46vw"
                   preload={i === 0}
                   still={site.still}
                   tone="tile"
-                  className={cn(frame, i === 0 && "row-span-2")}
+                  className={cn(frame, (i === 0 || photos.length === 2) && "row-span-2", photos.length === 1 && "col-span-2")}
                 />
               ))}
             </div>
+          ) : cart ? (
+            <CartWindow>
+              <Photo
+                image={s.photo}
+                edit={mark(k, "photo")}
+                label="Main photo"
+                sizes="(min-width: 1024px) 36rem, 88vw"
+                preload
+                still={site.still}
+                tone="tile"
+                className="aspect-[6/5] border-x-2 border-(--wake-ink)"
+              />
+            </CartWindow>
           ) : (
             <Photo
               image={s.photo}
@@ -171,7 +192,7 @@ function Split({ k, s, site, buttons, home }: Props) {
               className={cn("w-full", PHOTO_SHAPES[s.photoShape] ?? PHOTO_SHAPES.tall, PHOTO_FRAMES[s.photoFrame])}
             />
           )}
-          <Sticker k={k} s={s} className={CORNER} />
+          <Sticker k={k} s={s} className={cart ? "-bottom-5 -left-3 sm:-left-6" : CORNER} />
         </div>
       )}
     </div>
@@ -200,7 +221,7 @@ function Boxed({ k, s, site, buttons }: Props) {
               preload
               still={site.still}
               tone="tile"
-              className={cn("aspect-[5/4] border-t-2 border-ink lg:aspect-auto lg:min-h-[36rem] lg:border-t-0", left ? "lg:order-first lg:border-r-2" : "lg:border-l-2")}
+              className={cn("aspect-[5/4] border-t-2 border-(--frame) lg:aspect-auto lg:min-h-[36rem] lg:border-t-0", left ? "lg:order-first lg:border-r-2" : "lg:border-l-2")}
             />
           )}
         </div>
@@ -224,21 +245,61 @@ function Wide({ k, s, site, buttons }: Props) {
           <Buttons k={k} buttons={buttons} className={cn("mt-7", center && "justify-center")} />
         </div>
       </div>
-      <div className="relative mt-10 pr-2.5 lg:mt-14">
-        <Photo
-          image={s.photo}
-          edit={mark(k, "photo")}
-          label="Main photo"
-          sizes="(min-width: 1344px) 80rem, 94vw"
-          preload
-          still={site.still}
-          tone="tile"
-          className={cn("aspect-[4/3] w-full rounded-[1.75rem] sm:aspect-[2/1] lg:aspect-[21/9]", PHOTO_FRAMES[s.photoFrame])}
-        />
-        <Sticker k={k} s={s} className={CORNER} />
-      </div>
+      {hasPlace(s.photo, site) && (
+        <div className="relative mt-10 pr-2.5 lg:mt-14">
+          <Photo
+            image={s.photo}
+            edit={mark(k, "photo")}
+            label="Main photo"
+            sizes="(min-width: 1344px) 80rem, 94vw"
+            preload
+            still={site.still}
+            tone="tile"
+            className={cn("aspect-[4/3] w-full rounded-[1.75rem] sm:aspect-[2/1] lg:aspect-[21/9]", PHOTO_FRAMES[s.photoFrame])}
+          />
+          <Sticker k={k} s={s} className={CORNER} />
+        </div>
+      )}
       <Facts k={k} facts={s.facts} className="mt-12" />
     </div>
+  )
+}
+
+// The photo from edge to edge under the words, the wave of the logo cut into
+// its upper edge.
+function UnderWave({ k, s, site, buttons }: Props) {
+  const center = s.align === "center"
+  return (
+    <>
+      <div {...roomOf(s)} className="pt-10 pb-8 sm:pt-14 lg:pt-16 lg:pb-10">
+        <div className={cn("shell", center ? "text-center" : "grid gap-x-16 gap-y-6 lg:grid-cols-[1.35fr_1fr] lg:items-end")}>
+          <div className={cn(center && "mx-auto max-w-4xl")}>
+            <Title k={k} s={s} size={H1.page} />
+          </div>
+          <div>
+            <Intro k={k} s={s} className={cn(center && "mx-auto mt-6")} />
+            <Buttons k={k} buttons={buttons} className={cn("mt-7", center && "justify-center")} />
+          </div>
+          <Facts k={k} facts={s.facts} className="mt-4 text-left lg:col-span-2" />
+        </div>
+      </div>
+      {hasPlace(s.photo, site) && (
+        <div className="relative">
+          <Photo
+            image={s.photo}
+            edit={mark(k, "photo")}
+            label="Main photo"
+            sizes="100vw"
+            preload
+            still={site.still}
+            tone="tile"
+            className="h-[clamp(19rem,42vw,36rem)] w-full border-b-2 border-(--wake-ink)"
+          />
+          <Wave over color={backgroundHex(s.background) ?? "#fbf9f5"} className="pointer-events-none absolute inset-x-0 top-0 h-[clamp(3rem,7.5vw,7rem)]" />
+          <Sticker k={k} s={s} className="top-2 right-[6%] sm:-top-2" />
+        </div>
+      )}
+    </>
   )
 }
 
@@ -296,12 +357,13 @@ function WithForm({ k, s, site, buttons }: Props) {
   )
 }
 
-const DESIGNS: Record<string, (props: Props) => React.ReactNode> = { split: Split, photos: Split, card: Boxed, wide: Wide, words: Words, form: WithForm }
+const DESIGNS: Record<string, (props: Props) => React.ReactNode> = { split: Split, photos: Split, window: Split, card: Boxed, wide: Wide, wave: UnderWave, words: Words, form: WithForm }
 
 function Top(props: Props) {
   const Design = DESIGNS[props.s.design] ?? Split
+  const bleed = Design === UnderWave
   return (
-    <Section k={props.k} s={props.s} site={props.site} className="pt-10 pb-16 sm:pt-14 lg:pt-16 lg:pb-24">
+    <Section k={props.k} s={props.s} site={props.site} bleed={bleed} className={bleed ? "overflow-clip" : "pt-10 pb-16 sm:pt-14 lg:pt-16 lg:pb-24"}>
       <Design {...props} />
     </Section>
   )

@@ -223,6 +223,69 @@ test("every ready section can be added, and looks the same on the site", async (
   expect(await visitor.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
 
+test("a section from your own HTML and CSS stays in its place and runs no code", async ({ page, visitor }) => {
+  const made = await makePage(page, "Blank")
+  await publish(page, made)
+  const frame = await openOnPage(page, made)
+  await frame.getByRole("button", { name: "Add a section" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "HTML and CSS", exact: true }).click()
+  await expect(frame.getByRole("heading", { name: "Your own section." })).toBeVisible()
+
+  const html = page.getByLabel("HTML")
+  await html.fill(
+    `<h2>Coffee club</h2>\n<a href="#quote">Join us</a>\n<img src="/none.webp" alt="" onerror="document.title = 'ran'"><script>document.title = "ran"</script>\n<p id="last">Every Friday</p>\n`,
+  )
+  await expect(page.getByText("JavaScript doesn’t run in here")).toBeVisible()
+  await page
+    .getByLabel("CSS")
+    .fill("h1, h2 { color: rgb(200, 0, 0) } body { padding: 7px } header { display: none } #last { position: fixed; top: 0; right: 0; margin: 0 } img:last-child { margin-bottom: -40rem }")
+  await html.press("ControlOrMeta+End")
+  await page.getByRole("button", { name: "Add a photo" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: /draft latte truck/i }).first().click()
+  await expect(html).toHaveValue(/Every Friday<\/p>\s*<img src="\/[^"]+" alt="[^"]*"/)
+
+  // The same in the editor and on the site: its own part has the styles, the
+  // rest of the page has none of them.
+  const check = async (on: FrameLocator | Page) => {
+    const own = on.locator("[data-own]")
+    await expect(own.getByRole("heading", { name: "Coffee club" })).toHaveCSS("color", "rgb(200, 0, 0)")
+    await expect(own).toHaveCSS("padding-top", "7px")
+    await expect(on.locator("h1")).toHaveCSS("color", "rgb(0, 16, 27)")
+    await expect(on.locator("body")).toHaveCSS("padding-top", "0px")
+    await expect(on.locator("header").first()).toBeVisible()
+    await own.locator("img").last().scrollIntoViewIfNeeded()
+    await expect.poll(() => own.locator("img").last().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(100)
+    // What's fixed in there stays in there.
+    const [line, box] = [await own.locator("#last").boundingBox(), await own.boundingBox()]
+    expect(Math.abs(line!.y - box!.y)).toBeLessThan(2)
+  }
+  await check(frame)
+  await save(page, LIVE)
+  await visitor.goto(`/${made.slug}`)
+  await check(visitor)
+  await expect(visitor.locator("script", { hasText: "ran" })).toHaveCount(0)
+  await expect(visitor).toHaveTitle(`${made.name} | Wake Mobile Café`)
+  // A photo too tall for the section doesn't cover the next one.
+  await visitor.getByRole("heading", { name: "Bring the full Wake experience" }).click({ trial: true })
+  await visitor.getByRole("link", { name: "Join us" }).click()
+  await expect(visitor).toHaveURL(new RegExp(`/${made.slug}#quote$`))
+})
+
+test("an empty place for a photo shows in the editor, never on the site", async ({ page, visitor }) => {
+  const made = await makePage(page, "Blank")
+  await publish(page, made)
+  const frame = await openOnPage(page, made)
+  await frame.getByRole("button", { name: "Add a section" }).click()
+  await page.getByRole("dialog").getByRole("region", { name: "Top of the page" }).getByRole("button", { name: "Three photos" }).click()
+  await expect(frame.getByText("Second photo")).toBeVisible()
+  await expect(frame.getByText("Third photo")).toBeVisible()
+  await save(page, LIVE)
+  await visitor.goto(`/${made.slug}`)
+  await expect(visitor.getByRole("heading", { level: 1 })).toContainText(made.name)
+  await expect(visitor.locator('[data-cms-section^="header."] img')).toHaveCount(1)
+  await expect(visitor.getByText("Second photo")).toHaveCount(0)
+})
+
 test("a section's own screen has its designs too, and shows how it looks", async ({ page }) => {
   const made = await makePage(page, "A service")
   await page.getByRole("link", { name: "Text and photo" }).first().click()

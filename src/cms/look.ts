@@ -27,7 +27,7 @@ export const designs = (...options: Option[]): Field => ({
 })
 
 export const background = (own = "paper"): Field => ({ type: "background", key: "background", label: "Background", own, group: "design" })
-export const boxColor = (own = "mint", when?: When): Field => ({ type: "background", key: "boxColor", label: "Color of the box", own, group: "design", when })
+export const boxColor = (own = "mint", when?: When, label = "Color of the box"): Field => ({ type: "background", key: "boxColor", label, own, group: "design", when })
 
 export const headingSize = choice("headingSize", "Heading size", [
   ["small", "Small"],
@@ -58,6 +58,14 @@ export const photoFrame = choice("photoFrame", "Photo frame", [
   ["shadow", "Line and shadow"],
   ["line", "Line"],
   ["none", "None"],
+])
+export const width = choice("width", "Width", [
+  ["page", "As wide as the rest"],
+  ["wide", "Edge to edge"],
+])
+export const photoZoom = choice("photoZoom", "Zoom", [
+  ["normal", "Normal"],
+  ["close", "Close up"],
 ])
 export const buttonLook = choice("buttonLook", "Button", [
   ["solid", "Filled"],

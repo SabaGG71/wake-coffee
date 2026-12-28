@@ -2,6 +2,7 @@ import Link from "next/link"
 import { CopyIcon, ExternalLinkIcon } from "lucide-react"
 import type { PageInfo } from "@/cms/pages"
 import { cn } from "@/lib/utils"
+import { DeletePage } from "@/components/admin/delete-page"
 import { Badge, btn } from "@/components/admin/ui"
 
 const TABS = [
@@ -28,6 +29,8 @@ export function MadePageHeader({ page, tab }: { page: PageInfo; tab: (typeof TAB
           <Link href={`/admin/pages/new?copy=${page.key}`} className={cn(btn.base, btn.quiet)}>
             <CopyIcon className="size-4" aria-hidden /> Copy
           </Link>
+          {/* The other screen has it at the end, with "Unpublish". */}
+          {tab === "sections" && <DeletePage page={page} />}
           <a href={draft ? `/admin/preview/${page.key}` : `/${page.slug}`} target="_blank" rel="noopener noreferrer" className={cn(btn.base, btn.secondary)}>
             {draft ? "Preview" : "View page"} <ExternalLinkIcon className="size-4" aria-hidden />
           </a>

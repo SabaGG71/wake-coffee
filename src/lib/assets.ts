@@ -32,8 +32,11 @@ export function shareImage(ref: string): string | null {
   return findPhoto(ref) ? `/media/${isUpload(ref) ? ref.slice("media:".length) : ref}.share.jpg` : null
 }
 
-// A small preview URL for the editor (the 384px width).
-export function thumbnail(ref: string): string | null {
+// A photo in one of its saved widths (src/lib/image-loader.ts), for places next/image can't fill.
+export function photoAt(ref: string, width: 384 | 640 | 828 | 1200 | 1600 | 2048): string | null {
   const src = findPhoto(ref)
-  return src ? src.replace(/\.(webp|png|jpe?g)$/i, ".w384.webp") : null
+  return src ? src.replace(/\.(webp|png|jpe?g)$/i, `.w${width}.webp`) : null
 }
+
+// A small preview for the editor.
+export const thumbnail = (ref: string) => photoAt(ref, 384)
