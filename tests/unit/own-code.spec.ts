@@ -25,6 +25,8 @@ test("ordinary HTML stays as it was written", () => {
     `<svg viewbox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 4h16" stroke="currentColor"></path></svg>`,
   )
   expect(html(`<select name="n" required><option value="">Pick one</option></select>`)).toBe(`<select name="n" required><option value>Pick one</option></select>`)
+  // Made for React.
+  expect(html(`<div className="card" id="x">Hi</div>`)).toBe(`<div class="card" id="x">Hi</div>`)
   expect(html(`<iframe src="https://www.youtube.com/embed/x" allowfullscreen></iframe>`)).toMatch(/^<iframe loading="lazy" src="https:\/\/www\.youtube\.com\/embed\/x" allowfullscreen sandbox="[^"]*"><\/iframe>$/)
 })
 
@@ -42,12 +44,14 @@ test("a whole page pasted in gives its body, and its styles count", () => {
 
 test("the CSS only reaches its own section", () => {
   expect(css("h2, .a > p, a:is(.b, .c) { color: red }")).toBe("[data-own] h2, [data-own] .a > p, [data-own] a:is(.b, .c) { color: red }")
-  expect(css("body { margin: 0 } html, :root { --x: 1 } html body .a { top: 0 } body.dark .a { top: 1px } bodyguard { top: 2px }")).toBe(
-    "[data-own] { margin: 0 } [data-own], [data-own] { --x: 1 } [data-own] .a { top: 0 } [data-own].dark .a { top: 1px } [data-own] bodyguard { top: 2px }",
+  expect(css("body { margin: 0 } html, :root { --x: 1 } html body .a { top: 0 } body.dark .a { top: 1px } body-guard { top: 2px }")).toBe(
+    "[data-own] { margin: 0 } [data-own], [data-own] { --x: 1 } [data-own] .a { top: 0 } [data-own].dark .a { top: 1px } [data-own] body-guard { top: 2px }",
   )
   expect(css("@media (width < 40rem) { .a { color: red } }")).toBe("@media (width < 40rem) { [data-own] .a { color: red } }")
   expect(css(".a { color: red; &:hover { color: blue } .b { color: green } }")).toBe("[data-own] .a { color: red; &:hover { color: blue } .b { color: green } }")
   expect(css("@import url(https://x.test/a.css); @charset 'utf-8'; .a { top: 0 }")).toBe("[data-own] .a { top: 0 }")
+  expect(css("$ink: #111; .a { top: 0 } $gap: 1rem; .b { top: 0 }")).toBe("[data-own] .a { top: 0 } [data-own] .b { top: 0 }")
+  expect(css(`<style media="print">.a { top: 0 }</style>`)).toBe("@media print { [data-own] .a { top: 0 } }")
 })
 
 test("its animations don't take over the ones of the site", () => {
@@ -90,6 +94,7 @@ test("the editor says what won't be there, or is still missing", () => {
   expect(says(`<link rel="stylesheet" href="x.css">`)).toContain("style files")
   expect(says(`<p class="a">Hi</p>`)).toContain("no CSS in here yet")
   expect(says(".a { color: red }")).toContain("no HTML in here yet")
+  expect(says(`<p class="a">Hi</p>\n$ink: #111;\n.a { color: $ink }`)).toContain("Sass")
   expect(says(`<p class="a">Hi</p>\n.a { color: red }`)).toBe("")
   expect(says("")).toBe("")
 })

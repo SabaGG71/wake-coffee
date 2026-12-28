@@ -72,6 +72,8 @@ const OPTIONS: sanitizeHtml.IOptions = {
   // Checking the style attribute rewrites it. It can't run code as it is.
   parseStyleAttributes: false,
   transformTags: {
+    // Code made for React says className.
+    "*": (tagName, { classname, ...attribs }) => ({ tagName, attribs: classname ? { class: classname, ...attribs } : attribs }),
     img: (tagName, attribs) => ({ tagName, attribs: { loading: "lazy", decoding: "async", ...attribs } }),
     // A map or a video works in here, but can't take the visitor off the page.
     iframe: (tagName, attribs) => ({
@@ -114,6 +116,8 @@ function ownCss(pieces: string[], scope: string): string {
   // Animations have one set of names for the whole page: the section's get its key.
   const names = new Map<string, string>()
   for (const root of roots) {
+    // A style outside of any rule, like a variable of Sass, would take the rule after it along.
+    root.each((node) => void (node.type === "decl" && node.remove()))
     root.walkAtRules((rule) => {
       if (/^(import|charset|namespace|property|layer)$/i.test(rule.name) && !rule.nodes) rule.remove()
       if (!KEYFRAMES.test(rule.name)) return
@@ -140,7 +144,8 @@ export function notesOn(code: string): string[] {
   const notes: string[] = []
   if (js || /<[^<>]+\son\w+\s*=|javascript:/i.test(html)) notes.push("JavaScript doesn’t run in here, so it’s left out. The HTML and CSS around it stay.")
   if (/<link\b[^<>]*stylesheet|@import\b/i.test(code)) notes.push("Links to other style files are left out. Paste their CSS here instead.")
-  if (!styled && /<[^<>]+\sclass\s*=/i.test(html)) notes.push("There’s no CSS in here yet. Paste it under the HTML, and the section gets its design.")
+  if (/(?:^|[\s;{])(?:\$[a-z_][\w-]*\s*:|@(?:mixin|include|extend|use|apply|tailwind|theme)\b)/i.test(css.join("\n"))) notes.push("Sass and Tailwind don’t work in here. Paste the finished CSS instead.")
+  if (!styled && /<[^<>]+\sclass(?:name)?\s*=/i.test(html)) notes.push("There’s no CSS in here yet. Paste it under the HTML, and the section gets its design.")
   if (styled && !html.trim()) notes.push("There’s no HTML in here yet. Paste it in too, and the section shows up.")
   return notes
 }

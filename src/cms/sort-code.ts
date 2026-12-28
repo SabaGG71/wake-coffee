@@ -3,6 +3,10 @@
 // page. But people paste the two one after the other, often straight from a
 // chat. So CSS counts wherever it stands between the tags. JavaScript doesn't
 // run in a section: it's left out here instead of showing up as text.
+//
+// When it isn't sure, it's a word of the page: one too many can be seen and
+// taken out, one that's gone can't. And all of this runs with every key that's
+// typed, so nothing in here may read the same text over and over.
 
 // `css` comes in pieces: one that isn't finished doesn't take the next with it.
 export type Sorted = { html: string; css: string[]; js: boolean }
@@ -13,54 +17,56 @@ export function sortCode(code: string): Sorted {
 }
 
 function sort(text: string): Sorted {
-  const { css, script, label, ending } = reader(text)
+  const { at, spaces, lineEnd, firstTag, css, script, label, ending } = reader(text)
   const sorted: Sorted = { html: "", css: [], js: false }
   let index = 0
-  // At the start of a line, or right after a tag or a piece of CSS.
+  // Code starts a line, or comes right after a closing tag or other code. Right
+  // after an opening one it's what the page says: "<b>a { b: c }</b>".
   let fresh = true
+  // How many elements are open. In one, a line with nothing but "CSS" is a word too, not a label.
+  let inside = 0
   while (index < text.length) {
     if (fresh) {
-      const space = match(/\s*/y, text, index)!
-      sorted.html += space
-      index += space.length
-      const named = label(index)
-      if (named > index) {
-        index = named
-        continue
-      }
-      const styles = css(index)
-      if (styles.end > index) {
-        if (styles.css) sorted.css.push(styles.css)
-        index = styles.end
-        continue
-      }
-      const run = script(index)
-      if (run > index) {
-        sorted.js = true
-        index = run
+      const start = spaces(index)
+      sorted.html += text.slice(index, start)
+      index = start
+      const from = inside ? index : label(index)
+      const styles = css(from)
+      const end = styles.css ? styles.end : script(from)
+      if (styles.css) sorted.css.push(styles.css)
+      else if (end > from) sorted.js = true
+      if (end > index) {
+        index = end
         continue
       }
     }
-    const tag = match(TAG, text, index)
-    if (tag) {
-      const name = /^<([a-z]+)/i.exec(tag)?.[1].toLowerCase() ?? ""
-      const inside = index + tag.length
-      const end = WHOLE.has(name) ? ending(name, inside) : -1
-      if (name === "script") sorted.js = true
-      if (end >= 0) {
-        const last = end + match(TAG, text, end)!.length
-        if (name === "style") sorted.css.push(text.slice(inside, end).replace(/<!--|-->/g, ""))
-        else if (name !== "script") sorted.html += text.slice(index, last)
-        index = last
-      } else {
-        // A <style> that never ends would take everything after it.
-        if (name !== "style" && !tag.startsWith("<!--")) sorted.html += tag
-        index = inside
-      }
+    if (text.startsWith("<!--", index)) {
+      // One that never ends would hide everything after it.
+      const end = text.indexOf("-->", index)
+      index = end < 0 ? lineEnd(index) : end + 3
       fresh = true
       continue
     }
-    const words = match(WORDS, text, index) ?? ""
+    const tag = at(TAG, index)
+    if (tag) {
+      const [, slash, word = ""] = /^<(\/?)([a-z][\w-]*)/i.exec(tag) ?? []
+      const name = word.toLowerCase()
+      const from = index
+      const inner = index + tag.length
+      const end = !slash && WHOLE.has(name) ? ending(name, inner) : -1
+      index = end < 0 ? inner : end + at(TAG, end)!.length
+      if (name === "script") sorted.js = true
+      else if (name !== "style") sorted.html += text.slice(from, index)
+      // One that never ends, or has HTML in it by mistake, is read on from its start.
+      else if (end < 0 || firstTag(inner) < end) index = inner
+      else sorted.css.push(fromStyle(tag, text.slice(inner, end)))
+      const holds = name !== "" && !ALONE.has(name) && end < 0 && !tag.endsWith("/>")
+      if (holds && !slash) inside++
+      else if (holds && inside) inside--
+      fresh = !holds || slash === "/"
+      continue
+    }
+    const words = at(WORDS, index)!
     sorted.html += words
     index += words.length
     fresh = words.endsWith("\n")
@@ -68,134 +74,199 @@ function sort(text: string): Sorted {
   return sorted
 }
 
+// What a <style> holds. The old wrapping around it isn't CSS, and one for a
+// phone or for paper stays that way.
+function fromStyle(tag: string, inner: string): string {
+  const css = withoutLines(inner.replace(/<!--|-->|<!\[CDATA\[|\]\]>/g, ""))
+  const media = /\smedia\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag)?.slice(1).find(Boolean)
+  return media ? `@media ${media} {\n${css}\n}` : css
+}
+
 // The whole answer of a chat, with its code between lines of ```: only the code
 // counts, not what's said around it.
 function fromChat(text: string): string {
-  if (!/^[ \t]*(?:```|~~~)/m.test(text)) return text
-  const parts: { language: string | null; code: string }[] = [{ language: null, code: "" }]
-  for (const line of text.split("\n")) {
-    const mark = /^[ \t]*(?:`{3,}|~{3,})[ \t]*([\w+#.-]*)/.exec(line)
-    const last = parts.at(-1)!
-    if (mark) parts.push({ language: mark[1].toLowerCase() || (last.language === null ? "" : null), code: "" })
-    else last.code += `${line}\n`
+  if (!/^[ \t]*```/m.test(text)) return text
+  const isCode = (block: string) => {
+    const { html, css } = sort(block.replace(/`[^`\n]*`/g, ""))
+    return css.length > 0 || /<[a-z!/]/i.test(html)
   }
-  return parts
-    .map(({ language, code }) => {
-      if (language === null) {
-        const { html, css } = sort(code.replace(/`[^`\n]*`/g, ""))
-        return css.length || /<[a-z!/]/i.test(html) ? code : "\n"
-      }
-      if (/^(?:css|scss|sass|less|postcss)$/.test(language)) return `<style>\n${code}</style>\n`
-      return /^(?:|x?html?|xml|svg|te?xt|plaintext)$/.test(language) ? code : "<script></script>\n"
-    })
-    .join("")
+  let code = ""
+  let block = ""
+  let language: string | null = null
+  const finish = () => {
+    if (language === null) code += isCode(block) ? block : "\n"
+    else if (/^(?:css\d?|scss|sass|less|postcss)$/.test(language)) code += `<style>\n${block}</style>\n`
+    else code += SCRIPTS.test(language) ? "<script></script>\n" : block
+  }
+  for (const line of text.split("\n")) {
+    const mark = /^[ \t]*`{3,}[ \t]*([\w+#.-]*)/.exec(line)
+    if (!mark) {
+      block += `${line}\n`
+      continue
+    }
+    finish()
+    // Without a language it's the end of one, also of one that wasn't copied from its start.
+    language = mark[1].toLowerCase().split(".").pop() || (language === null && !isCode(block) ? "" : null)
+    block = ""
+  }
+  finish()
+  return code
 }
+const SCRIPTS = /^(?:[cm]?[jt]s|javascript|typescript|json\w*|bash|sh|shell|zsh|console|powershell|python|py|sql|ya?ml|toml|diff)$/
 
-// ---- Patterns -------------------------------------------------------------------
+// ---- What code looks like ---------------------------------------------------------
 
-// What the pattern finds right at `index`.
-function match(pattern: RegExp, text: string, index: number): string | undefined {
-  pattern.lastIndex = index
-  return pattern.exec(text)?.[0]
-}
-
-const TAG = /<!--[\s\S]*?(?:-->|$)|<\/?[a-z!?](?:"[^"]*"|'[^']*'|[^"'>])*>|<\/?[a-z!?][^>]*>?/iy
-const TAG_START = /<[a-z!?/]/iy
+const TAG = /<\/?[a-z!?](?:"[^"]*"|'[^']*'|[^"'>])*>|<\/?[a-z!?][^>]*>?/iy
 const WORDS = /<?[^<\n]*\n?/y
 // Read in one go, up to their end tag. What's in a <pre> or a <code> is there to be seen.
-const WHOLE = new Set(["style", "script", "pre", "code", "textarea", "title", "noscript", "template", "xmp"])
-
-// The language over a block of code, and the buttons some chats have beside it.
-const LABEL = /(?:#{1,6} |\*\*|\d[.)] )?(?:[\w-]+\.)?(?:html|css|javascript|js)(?: code)?[ \t]*:?(?:\*\*)?:?[ \t]*(?:\n[ \t]*(?:copy(?: code)?|edit|run|preview)?[ \t]*(?=\n))*\n[ \t]*/iy
-
-const CSS_PIECES = /"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|\/\*[\s\S]*?(?:\*\/|$)|url\(\s*[^\s"')][^)]*\)|\\[\s\S]/iy
-const CSS_COMMENT = /\/\*[\s\S]*?(?:\*\/|$)/y
-// Between two rules, once it's sure to be CSS: also a brace too many, and a line of // words.
-const CSS_BETWEEN = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|[};]/y
-const AT_RULE =
-  /@(?:-[a-z]+-)?(?:media|supports|container|layer|keyframes|font-face|import|charset|property|namespace|page|counter-style|starting-style|scope|view-transition|position-try|font-feature-values|font-palette-values)\b/iy
-const SELECTOR_START = /[\w.#:*&[\\\u0080-\uffff]/y
-// What a block starts with: a style, a rule inside it, or nothing.
-const INSIDE = /\{(?:\s|\/\*[\s\S]*?\*\/)*(?:[\w-]+\s*:|[@&.#:*>+~[]|\}|$|[a-z][^;{}]*\{)/iy
-const LONGEST_SELECTOR = 20_000
+const WHOLE = new Set(["style", "script", "pre", "code", "kbd", "samp", "textarea", "title", "noscript", "template", "xmp"])
+// Nothing is in them, or everything is.
+const ALONE = new Set("area base br col embed hr img input link meta source track wbr html head body style script".split(" "))
 
 const ELEMENTS = new Set(
-  `a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed
-  fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol
-  optgroup option output p picture pre progress q rp rt ruby s samp search section select slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead
-  time title tr track u ul var video wbr svg g path circle ellipse line polyline polygon rect text tspan defs use symbol stop mask`.split(/\s+/),
+  `a abbr acronym address applet area article aside audio b base bdi bdo big blockquote body br button canvas caption center cite code col colgroup data datalist dd del details dfn
+  dialog dir div dl dt em embed fieldset figcaption figure font footer form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main
+  map mark marquee menu meta meter nav nobr noscript object ol optgroup option output p param picture pre progress q rp rt ruby s samp script search section select slot small source span
+  strike strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track tt u ul var video wbr svg animate animatetransform circle clippath defs desc
+  ellipse filter foreignobject g image line lineargradient marker mask path pattern polygon polyline radialgradient rect stop symbol text textpath tspan use`.split(/\s+/),
 )
 
-// Tags, classes and ids, as they stand in front of a "{". Words can stand there
-// too, so while it isn't sure yet that this is CSS, only `known` tags count.
-function isSelector(words: string, known: boolean): boolean {
-  let bare = words
-    .replace(/\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g, "")
-    .replace(/\\[\s\S]/g, "_")
+// The language over a block of code, or a line that announces it, and the buttons some chats have there.
+const LABEL =
+  /(?:[#*_`\d.) \t-]{0,12}(?:step \d+[:.)]? *)?(?:[\w-]+[./])*(?:html5?|css3?|scss|javascript|js)(?: (?:code|file|markup|structure|styles?|part|section))?(?: ?\([\w ./-]{0,40}\))?|[^\n<{};]{0,120}\b(?:html|css|javascript)\b[^\n<{};]{0,60}:)[:*_` \t-]{0,8}(?=\n)/iy
+const BUTTON = /(?:copy(?: code)?|edit|run(?: code)?|preview|result|download|wrap|expand|collapse)[ \t]*(?=\n)/iy
+
+const CSS_PIECE = /"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|url\([ \t]*[^\s"')][^)\n]*\)|\\[\s\S]/iy
+const AT_BLOCK =
+  /@(?:-[a-z]+-)?(?:media|supports|container|layer|keyframes|font-face|property|page|counter-style|starting-style|scope|view-transition|position-try|font-feature-values|font-palette-values|document|viewport|mixin|include|function|theme|utility)\b/iy
+const AT_LINE = /@(?:(?:import|charset|use|forward|plugin|config|source)\s*(?:["']|url\()|layer\s+[\w.-]+(?:\s*,\s*[\w.-]+)*\s*;|namespace\s+(?:[\w-]+\s+)?(?:["']|url\()|(?:include|tailwind)\s+[\w-]+)/iy
+const SASS_VARIABLE = /\$[a-z_][\w-]*\s*:[^;{}\n]*;/iy
+const SELECTOR_START = /[\w.#:*&[\\\u0080-\uffff]/y
+const LONGEST_SELECTOR = 20_000
+// One part of a selector, without what's in its brackets: \u0001 stands for (), \u0002 for [].
+const COMPOUND = /^([a-z][\w-]*|[*&])?((?:[.#](?:-?[a-z_\u0080-\uffff]|--)[\w\u0080-\uffff-]*|::?-?[a-z][\w-]*\u0001?|\u0002)*)$/i
+// What a block starts with: a style, a rule inside it, or nothing.
+const INSIDE = /[$\w-]+\s*:|[@&.#:*>+~[}]|[a-z][^;{}]*\{|[\w-]*$/iy
+// Between two rules, once it's sure to be CSS: a brace too many, the end of a comment.
+const EXTRA = /[};]|\*\//y
+
+// Only what can't be words on a page.
+const JS_START = new RegExp(
+  [
+    "(?:export\\s+)?(?:const|let|var)\\s+(?:[\\w$]+(?:\\s*:[^=;\\n]{1,80})?|[[{][^=<]{0,500}[\\]}])\\s*=(?!=)",
+    "(?:let|var)\\s+[\\w$]+(?:\\s*,\\s*[\\w$]+)+\\s*;",
+    "(?:let|var)\\s+[\\w$]+\\s*;(?=\\s*(?:(?:const|let|var)\\s+[\\w$]+\\s*[=;]|(?:async\\s+)?function\\b|[\\w$]+(?:\\.[\\w$]+)*\\s*[(=]))",
+    "(?:export\\s+(?:default\\s+)?)?(?:async\\s+)?function\\b[^\\n]*\\)\\s*\\{",
+    "(?:export\\s+(?:default\\s+)?)?class\\s+[A-Z][\\w$]*(?:\\s+extends\\s+[\\w$.]+)?\\s*\\{\\s*(?:$|[}/]|[\\w$# ]+[(=;])",
+    "export\\s+(?:default\\b|\\{)",
+    "import\\s*(?:[\"'(]|[^;\"'<]{1,500}\\sfrom\\s*[\"'])",
+    // "cups.forEach(", "gsap.to(" and "button.onclick =", but not "menu.pdf (2 MB)".
+    "[a-zA-Z_$][\\w$]*(?:\\.[a-zA-Z_$][\\w$]*)+(?:\\(|\\s*[+-]?=(?!=))",
+    "(?:alert|fetch|require|setTimeout|setInterval|requestAnimationFrame|addEventListener|jQuery)\\(",
+    "[a-z_$][\\w$]*\\([^()\\n]*\\);",
+    "\\$(?:\\(\\s*(?:[\"'(]|(?:document|window|this|function|async)\\b)|\\.[a-z]\\w*\\()",
+    "new\\s+[A-Z][\\w$.]*\\(",
+    "(?:if|for|while|switch)\\s*\\([^\\n]*\\)\\s*\\{",
+    "try\\s*\\{",
+    "[;!(]\\s*\\(?\\s*(?:async\\s*)?(?:function\\b|\\([^()\\n]{0,200}\\)\\s*=>|[\\w$]+\\s*=>)",
+    "[\"']use strict[\"']",
+    "[[{]\\s*\"[\\w@$-]+\"\\s*:",
+  ].join("|"),
+  "y",
+)
+// It's over where somebody goes on in words: "Book the cart today."
+const SENTENCE = /[A-Z\u0080-\uffff][\w\u0080-\uffff'’,&-]*(?: [\w\u0080-\uffff'’,&-]+)+[.!?:]?[ \t]*(?:\n|$)/y
+const JS_STRING = /"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'/y
+const JS_PATTERN = /\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y
+
+// "Menu {" and "Table {" start with words: tags are written small, or all in capitals.
+const isElement = (name: string) => /^(?:[*&]|[a-z][a-z\d]*-)/.test(name) || (ELEMENTS.has(name.toLowerCase()) && !/^[A-Z][a-z]/.test(name))
+
+// What stands in front of a "{". With a class, an id or a state in it, it's sure
+// to be CSS. With nothing but tags it can still be words.
+function selector(words: string): "sure" | "tags" | "no" {
+  let bare = words.replace(/\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g, "").replace(/\\[\s\S]/g, "_")
   // ":not(.a)" and "[type=text]", from the inside out.
   for (let last = ""; bare !== last; ) {
     last = bare
-    bare = bare.replace(/\([^()]*\)|\[[^[\]]*\]/g, "[]")
+    bare = bare.replace(/\([^()]*\)/g, "\u0001").replace(/\[[^[\]]*\]/g, "\u0002")
   }
   const parts = bare.split(/[\s,>+~]+/).filter(Boolean)
-  return (
-    parts.length > 0 &&
-    parts.every((part) => {
-      const [, element, rest] = /^([a-z][\w-]*|\*|&)?((?:[.#][\w\u0080-\uffff-]+|::?[a-z][\w-]*|\[\])*)$/i.exec(part) ?? []
-      if (rest === undefined) return false
-      return !element || !known || /[*&-]/.test(element) || ELEMENTS.has(element.toLowerCase())
-    })
-  )
+  let sure = false
+  for (const part of parts) {
+    const [, element, rest] = COMPOUND.exec(part) ?? []
+    if (rest === undefined || (element && !isElement(element))) return "no"
+    if (rest) sure = true
+  }
+  return sure ? "sure" : parts.length ? "tags" : "no"
 }
 
-const JS_PIECES = /"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*/y
-// Only what can't be words on a page.
-const JS_START = new RegExp(
-  "(?:(?://[^\\n]*)?\\n?[ \\t]*){0,9}(?:" +
-    [
-      "(?:const|let|var)\\s+(?:[\\w$]+|[[{][^=<]*[\\]}])\\s*(?:=(?!=)|;)",
-      "(?:async\\s+)?function\\b[\\s*]*[\\w$]*\\s*\\([^()]*\\)\\s*\\{",
-      "(?:document|window|console|localStorage)(?:\\.[\\w$]+)+\\s*(?:\\(|\\[|=)",
-      "(?:\\$|jQuery)\\(\\s*[\\w\"'(]",
-      "(?:setTimeout|setInterval|requestAnimationFrame|addEventListener)\\(",
-      "import\\s+(?:[\\w$]+|\\*\\s+as\\s+\\w+|\\{[^}]*\\})\\s+from\\s*[\"']",
-      "class\\s+[\\w$]+(?:\\s+extends\\s+[\\w$.]+)?\\s*\\{",
-      "\\(\\s*(?:async\\s*)?(?:function\\b[^{]*\\{|\\([^()]*\\)\\s*=>)",
-      "[\"']use strict[\"']",
-    ].join("|") +
-    ")",
-  "y",
-)
+// A line after "//" is a comment to people and to Sass. A browser would lose the style under it.
+function withoutLines(css: string): string {
+  return css.replace(/"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|\/\*[\s\S]*?\*\/|url\([^)\n]*\)|\/\/[^\n]*/gi, (piece, index) =>
+    piece.startsWith("//") && css[index - 1] !== ":" ? "" : piece,
+  )
+}
 
 // ---- Reading ----------------------------------------------------------------------
 
 // Everything here takes the place to look at and gives back where that ends. If
 // there's none of it, that's the same place.
 function reader(text: string) {
-  // Goes on until `done`, past strings, comments and anything else in `pieces`.
-  function walk(from: number, pieces: RegExp, done: (char: string, index: number) => boolean): number {
+  // What the pattern finds right at `index`.
+  function at(pattern: RegExp, index: number): string | undefined {
+    pattern.lastIndex = index
+    return pattern.exec(text)?.[0]
+  }
+  const spaces = (index: number) => index + at(/\s*/y, index)!.length
+  const lineEnd = (index: number) => {
+    const end = text.indexOf("\n", index)
+    return end < 0 ? text.length : end
+  }
+
+  // A real one, not the "<" of "(400px<width<800px)".
+  function isTag(index: number): boolean {
+    const name = at(/<\/?[a-z][\w-]*(?=[\s/>]|$)/iy, index)?.replace(/^<\/?/, "").toLowerCase()
+    return name !== undefined && (ELEMENTS.has(name) || name.includes("-"))
+  }
+
+  // One that never ends, or runs into the next, only goes to the end of its line.
+  function comment(index: number): number {
+    if (!text.startsWith("/*", index)) return text.startsWith("//", index) ? lineEnd(index) : index
+    const end = text.indexOf("*/", index + 2)
+    const next = text.indexOf("/*", index + 2)
+    return end < 0 || (next >= 0 && next < end) ? lineEnd(index) : end + 2
+  }
+
+  // Past spaces and comments. Many of them are read once, not from every line.
+  let skipped = { from: 0, to: 0 }
+  function skip(from: number): number {
+    if (from < skipped.from || from >= skipped.to) {
+      let index = from
+      for (let last = -1; index > last; ) {
+        last = index
+        index = comment(spaces(index))
+      }
+      skipped = { from, to: index }
+    }
+    return skipped.to
+  }
+
+  // ---- CSS
+
+  // Past strings, addresses and comments, up to `done` or a tag: a block without its "}" ends there.
+  function through(from: number, done: (char: string) => boolean): number {
     let index = from
     while (index < text.length) {
       const char = text[index]
-      const piece = /["'`/\\u]/i.test(char) && match(pieces, text, index)
-      if (piece) index += piece.length
-      else if (done(char, index)) return index
+      const next = char === "/" ? comment(index) : /["'\\u]/i.test(char) ? index + (at(CSS_PIECE, index)?.length ?? 0) : index
+      if (next > index) index = next
+      else if (done(char) || (char === "<" && isTag(index))) return index
       else index++
     }
     return index
   }
-
-  // Stops at a tag too: a block without its "}" ends there.
-  function through(from: number, done: (char: string) => boolean): number {
-    let brackets = 0
-    return walk(from, CSS_PIECES, (char, index) => {
-      if (char === "(" || char === "[") brackets++
-      else if (char === ")" || char === "]") brackets--
-      else if (char === "{" || char === "}" || char === ";") brackets = 0
-      // "(400px<width<800px)" isn't one.
-      return done(char) || (char === "<" && brackets <= 0 && match(TAG_START, text, index) !== undefined)
-    })
-  }
+  const firstTag = (from: number) => through(from, () => false)
 
   function block(open: number): number {
     let depth = 0
@@ -207,67 +278,111 @@ function reader(text: string) {
     return depth === 0 ? end + 1 : end
   }
 
-  // The next "{", "}", ";" or tag. Long text without any of them is read once, not from every line of it.
+  // The next "{", "}", ";" or tag. Long text without any of them is read once too.
   let looked = { from: 0, to: 0 }
   function stop(from: number): number {
     if (from < looked.from || from >= looked.to) looked = { from, to: through(from, (char) => char === "{" || char === "}" || char === ";") }
     return looked.to
   }
 
-  function rule(from: number, first: boolean): number {
-    const atRule = match(AT_RULE, text, from)
-    if (!atRule && !match(SELECTOR_START, text, from)) return from
-    const open = stop(from)
-    if (atRule) {
-      if (text[open] === "{") return block(open)
-      if (text[open] === ";") return open + 1
-      return open === text.length && /import|charset/i.test(atRule) ? open : from
+  function rule(from: number): number {
+    const variable = at(SASS_VARIABLE, from)
+    if (variable) return from + variable.length
+    if (text[from] === "@") {
+      if (at(AT_BLOCK, from) && text[stop(from)] === "{") return block(stop(from))
+      if (!at(AT_LINE, from)) return from
+      return text[stop(from)] === ";" ? stop(from) + 1 : lineEnd(from)
     }
+    const open = at(SELECTOR_START, from) ? stop(from) : from
     if (text[open] !== "{" || open === from || open - from > LONGEST_SELECTOR) return from
-    const selector = text.slice(from, open)
-    // A line of words over it isn't part of it.
-    if (!isSelector(selector.split("\n", 1)[0], first)) return from
-    return isSelector(selector, first) && match(INSIDE, text, open) ? block(open) : from
+    const words = text.slice(from, open)
+    // It only goes on in the next line after a comma or a ">". Without one, this line isn't part of it.
+    const line = words.indexOf("\n")
+    if (line >= 0 && !/[,>+~(]$/.test(words.slice(0, line).trimEnd()) && /^\s*[^\s,>+~)]/.test(words.slice(line))) return from
+    const kind = selector(words)
+    if (kind === "no" || (kind === "tags" && at(INSIDE, skip(open + 1)) === undefined)) return from
+    const end = block(open)
+    const inside = text.slice(open + 1, end).trimEnd()
+    // "#coffee {see the menu}" isn't. Neither a style nor a rule is in it.
+    return !inside.endsWith("}") || text[skip(open + 1)] === "}" || /[:@]/.test(inside) ? end : from
   }
 
+  // One rule after the other, with nothing but comments between them.
   function css(from: number): { css: string; end: number } {
     let found = ""
     let index = from
-    let end = from
     for (;;) {
-      index += match(/\s*/y, text, index)!.length
-      const between = match(found ? CSS_BETWEEN : CSS_COMMENT, text, index)
-      if (between) {
-        end = index += between.length
-        continue
-      }
-      const next = rule(index, !found)
-      if (next === index) return { css: found, end }
-      found += `${text.slice(index, next)}\n`
-      end = index = next
+      const start = skip(index)
+      const end = rule(start)
+      const extra = found && end === start ? at(EXTRA, start) : undefined
+      if (end === start && !extra) return { css: withoutLines(found), end: found ? start : from }
+      if (end > start) found += `${text.slice(start, end)}\n`
+      index = end + (extra?.length ?? 0)
     }
   }
 
-  // Up to a line that starts with a tag or a CSS rule.
+  // ---- JavaScript
+
   function script(from: number): number {
-    const start = match(JS_START, text, from)
-    if (!start) return from
-    let depth = 0
-    return walk(from + start.length, JS_PIECES, (char, index) => {
-      if (char === "(" || char === "[" || char === "{") depth++
-      else if (char === ")" || char === "]" || char === "}") depth--
-      if (char !== "\n" || depth > 0) return false
-      const next = index + match(/\n[ \t]*/y, text, index)!.length
-      return Boolean(match(/<[a-z!]/iy, text, next) || label(next) > next || css(next).css)
-    })
+    const start = skip(from)
+    if (at(JS_START, start) === undefined) return from
+    return scriptEnd(start, true) ?? scriptEnd(start, false) ?? text.length
   }
 
-  // Only right over some code. Anywhere else it's a word on the page.
+  // At a tag, a CSS rule, a label or a sentence, outside all of its brackets. In
+  // case one of those is missing, a line that isn't indented can end it anywhere.
+  function scriptEnd(from: number, templates: boolean): number | undefined {
+    // How many brackets are open, counted anew in every ${ } of a template. The text of one is -1.
+    const open = [0]
+    let before = ""
+    let index = from
+    while (index < text.length) {
+      const char = text[index]
+      if (open.at(-1) === -1) {
+        const code = text.startsWith("${", index)
+        if (char === "`") open.pop()
+        else if (code) open.push(0)
+        index += char === "\\" || code ? 2 : 1
+        continue
+      }
+      if (char === "<" && open.length === 1 && open[0] <= 0 && isTag(index)) return index
+      const piece = char === "/" ? !/[\w$)\]]/.test(before) && at(JS_PATTERN, index) : at(JS_STRING, index)
+      const next = Math.max(char === "/" ? comment(index) : index, index + (piece || "").length)
+      if (next > index) {
+        before = ")"
+        index = next
+        continue
+      }
+      index++
+      if (char === "`" && templates) open.push(-1)
+      else if (/[([{]/.test(char)) open[open.length - 1]++
+      else if (char === "}" && open.length > 1 && open.at(-1) === 0) open.pop()
+      else if (/[)\]}]/.test(char)) open[open.length - 1]--
+      if (char.trim()) before = char
+      if (open.length > 1 || !/[\n;}]/.test(char)) continue
+      const start = spaces(index)
+      if ((open[0] <= 0 || (char === "\n" && start === index)) && startsOther(start)) return start
+    }
+    // A template that never ends: read again as if it weren't one.
+    return open.length > 1 ? undefined : text.length
+  }
+  const startsOther = (index: number) =>
+    isTag(index) || text.startsWith("<!", index) || rule(index) > index || label(index) > index || at(SENTENCE, index) !== undefined
+
+  // ---- Labels
+
+  // Only right over some code. Anywhere else it's a word of the page.
   function label(from: number): number {
-    const name = match(LABEL, text, from)
-    if (!name) return from
-    const next = from + name.length
-    return match(/<[a-z!]/iy, text, next) || css(next).css || match(JS_START, text, next) ? next : from
+    let index = from
+    for (let lines = 0; lines < 6; lines++) {
+      const line = at(LABEL, index) ?? (lines ? at(BUTTON, index) : undefined)
+      if (line === undefined) break
+      index = spaces(index + line.length)
+    }
+    if (index === from) return from
+    const code = skip(index)
+    const tag = (isTag(index) || text.startsWith("<!", index)) && at(/<\/|<br\b/iy, index) === undefined
+    return tag || rule(code) > code || at(JS_START, code) !== undefined ? index : from
   }
 
   // Where the end tag of a <style> or a <pre> starts, or -1. Looked up once for all of them.
@@ -282,5 +397,5 @@ function reader(text: string) {
     return end
   }
 
-  return { css, script, label, ending }
+  return { at, spaces, lineEnd, firstTag, css, script, label, ending }
 }
