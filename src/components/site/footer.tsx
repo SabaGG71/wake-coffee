@@ -1,22 +1,15 @@
 import Link from "next/link"
 import { Logo } from "@/components/logo"
 import { cms, cmsSection } from "@/cms/visual"
-import { getPaths, getPublishedPages, getSection } from "@/cms/content"
-import { getContact } from "@/cms/seo"
 import { siteNav } from "@/content/site"
 import { resolveHref } from "@/cms/paths"
+import { publishedPagesOf, sectionOf, type Rows, type Site } from "@/cms/rows"
 
-export async function Footer() {
-  const paths = await getPaths()
-  const [footer, contact, packages, pages] = await Promise.all([
-    getSection("settings.footer"),
-    getContact(),
-    getSection("home.packages"),
-    getPublishedPages(),
-  ])
-  const nav = siteNav(packages.show).map((item) => ({ ...item, href: resolveHref(item.href, paths) }))
+export function Footer({ rows, site: { paths, contact, packages } }: { rows: Rows; site: Site }) {
+  const footer = sectionOf(rows, "settings.footer")
+  const nav = siteNav(packages).map((item) => ({ ...item, href: resolveHref(item.href, paths) }))
   // Pages made in the editor with "Link to it in the footer" on.
-  const made = pages.filter((page) => page.footer).map((page) => ({ label: page.name, href: `/${page.slug}` }))
+  const made = publishedPagesOf(rows).filter((page) => page.footer).map((page) => ({ label: page.name, href: `/${page.slug}` }))
   return (
     <footer {...cmsSection("settings.footer")} className="bg-pine text-white">
       <div className="shell py-16 lg:py-20">

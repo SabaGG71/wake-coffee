@@ -171,7 +171,7 @@ test("a copy has the same sections but its own words", async ({ page }) => {
   const sections = () => page.getByRole("main").getByRole("listitem").allInnerTexts()
   const original = (await sections()).filter((text) => !text.includes("Google"))
 
-  await page.getByRole("link", { name: "Copy" }).click()
+  await page.getByRole("link", { name: "Copy", exact: true }).click()
   const name = unique("Test copy")
   await page.getByLabel("Page name").fill(name)
   await page.getByRole("button", { name: "Create the draft" }).click()
@@ -199,8 +199,8 @@ test("a copy has the same sections but its own words", async ({ page }) => {
 test("questions and answers on the page reach Google too", async ({ page, visitor }) => {
   const made = await makePage(page, "Blank")
   await page.getByRole("button", { name: "Add a section" }).click()
-  await page.getByRole("dialog").getByRole("button", { name: /Questions and answers/ }).click()
-  await page.getByRole("button", { name: "Your first question?" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Questions and answers", exact: true }).click()
+  await page.getByRole("button", { name: "Where do you serve?" }).click()
   await page.getByLabel("Question", { exact: true }).fill("Do you need power?")
   await page.locator(".tiptap").last().fill("One regular outlet is enough.")
   await page.getByRole("button", { name: "Save changes" }).click()

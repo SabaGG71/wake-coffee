@@ -1,12 +1,10 @@
 import { Suspense } from "react"
 import { notFound } from "next/navigation"
 import type { Metadata } from "next"
-import { getCustomPage } from "@/cms/content"
-import { isCustomPage } from "@/cms/layout"
+import { LivePage } from "@/components/admin/live-page"
+import { readRows } from "@/cms/content"
+import { isCustomPage, type LayoutPage } from "@/cms/layout"
 import { requireEditor } from "@/cms/session"
-import { PreviewReady } from "@/components/admin/preview-ready"
-import { SiteFrame } from "@/components/site/site-frame"
-import { CustomBody, HomeBody, MenuBody, QuoteBody } from "@/components/page-bodies"
 
 export const metadata: Metadata = { title: "Preview" }
 
@@ -14,26 +12,15 @@ export const metadata: Metadata = { title: "Preview" }
 // sections (marked), so they can be filled in before they go live. A page made
 // in the editor is here from the start, under its key (page.1a2b3c4d), so a
 // draft can be seen before it's published.
-const BODIES = { "": HomeBody, menu: MenuBody, quote: QuoteBody }
-
-async function bodyOf(key: string) {
-  if (isCustomPage(key)) return (await getCustomPage(key)) && <CustomBody page={key} preview />
-  if (!Object.hasOwn(BODIES, key)) return null
-  const Body = BODIES[key as keyof typeof BODIES]
-  return <Body preview />
-}
+const PAGES: Record<string, LayoutPage> = { "": "home", menu: "menu", quote: "quote" }
 
 async function Preview({ params }: { params: Promise<{ page?: string[] }> }) {
   await requireEditor()
-  const { page } = await params
-  const body = await bodyOf((page ?? []).join("/"))
-  if (!body) notFound()
-  return (
-    <>
-      <SiteFrame>{body}</SiteFrame>
-      <PreviewReady />
-    </>
-  )
+  const key = ((await params).page ?? []).join("/")
+  const rows = await readRows()
+  const page = isCustomPage(key) ? (rows[key] ? key : null) : Object.hasOwn(PAGES, key) ? PAGES[key] : null
+  if (!page) notFound()
+  return <LivePage rows={rows} page={page} />
 }
 
 export default function PreviewPage({ params }: { params: Promise<{ page?: string[] }> }) {

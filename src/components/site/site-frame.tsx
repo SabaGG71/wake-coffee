@@ -1,10 +1,11 @@
 import { Header } from "@/components/site/header"
 import { Footer } from "@/components/site/footer"
-import { getColorCss } from "@/cms/content"
+import { colorCssOf, siteOf, type Rows } from "@/cms/rows"
 
 // Header, page and footer: the public site, and the editor's preview of it.
-export async function SiteFrame({ children }: { children: React.ReactNode }) {
-  const colors = await getColorCss()
+export function SiteFrame({ rows, children }: { rows: Rows; children: React.ReactNode }) {
+  const site = siteOf(rows)
+  const colors = colorCssOf(rows)
   return (
     <>
       {/* Text colors chosen in the editor ("Edit on the page"). */}
@@ -15,11 +16,11 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
       >
         Skip to content
       </a>
-      <Header />
+      <Header rows={rows} site={site} />
       <main id="main" className="flex-1">
         {children}
       </main>
-      <Footer />
+      <Footer rows={rows} site={site} />
     </>
   )
 }

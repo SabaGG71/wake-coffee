@@ -3,12 +3,14 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMemo, useState, useTransition } from "react"
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, LockIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, CopyPlusIcon, EyeIcon, EyeOffIcon, LockIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { isCustomPage, type LayoutItem, type LayoutPage } from "@/cms/layout"
-import type { BlockTypeKey } from "@/cms/blocks"
-import { createBlock, deleteBlock, saveLayout } from "@/app/admin/actions"
-import { SectionTypes } from "@/components/admin/section-types"
+import { canCopy } from "@/cms/draft"
+import { isCustomPage, layoutKey, type LayoutItem, type LayoutPage } from "@/cms/layout"
+import type { Rows } from "@/cms/rows"
+import type { Row } from "@/cms/types"
+import { copyBlock, createBlock, deleteBlock, saveChanges } from "@/app/admin/actions"
+import { SectionLibrary } from "@/components/admin/section-library"
 import { Badge, Card, btn } from "@/components/admin/ui"
 import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard"
 
@@ -26,15 +28,18 @@ export type LayoutRow = {
   parts?: { id: string; title: string }[]
 }
 
-// The sections of a page in order: move them, hide or show them, add new ones.
+// The sections of a page in order: move them, hide or show them, copy them, add
+// new ones. `content` is the whole site's, for the pictures of ready sections.
 export function LayoutEditor({
   page,
   rows,
+  content,
   initial,
   draft = false,
 }: {
   page: LayoutPage
   rows: Record<string, LayoutRow>
+  content: Rows
   initial: LayoutItem[]
   draft?: boolean
 }) {
@@ -62,42 +67,52 @@ export function LayoutEditor({
     setMessage(null)
   }
 
+  const settle = (next: LayoutItem[], text: string) => {
+    setItems(next)
+    setSaved(JSON.stringify(next))
+    setMessage({ kind: "ok", text })
+    router.refresh()
+  }
+  const failed = (text: string) => {
+    setAdding(false)
+    setMessage({ kind: "error", text })
+  }
+  // Keeps any unsaved order first, so nothing is lost on the way.
+  const saveOrder = async () => {
+    const result = await saveChanges(JSON.stringify({ [layoutKey(page)]: { items } }))
+    if (!result.ok) failed(result.error)
+    return result.ok && (result.data[layoutKey(page)]!.items as LayoutItem[])
+  }
+
   const save = () =>
     start(async () => {
-      const result = await saveLayout(page, items)
-      if (result.ok) {
-        setItems(result.data.items)
-        setSaved(JSON.stringify(result.data.items))
-        setMessage({ kind: "ok", text: draft ? "Saved. The page is still a draft." : "Saved. The page shows the new order now." })
-        router.refresh()
-      } else setMessage({ kind: "error", text: result.error })
+      const next = await saveOrder()
+      if (next) settle(next, draft ? "Saved. The page is still a draft." : "Saved. The page shows the new order now.")
     })
 
-  const add = (type: BlockTypeKey) =>
+  const add = (row: Row) =>
     start(async () => {
-      // Keep any unsaved order first, so nothing is lost on the way.
-      if (dirty) {
-        const savedFirst = await saveLayout(page, items)
-        if (!savedFirst.ok) return setMessage({ kind: "error", text: savedFirst.error })
-      }
-      const result = await createBlock(page, type, null)
+      if (dirty && !(await saveOrder())) return
+      const result = await createBlock(page, row)
       if (result.ok) router.push(`/admin/edit/${result.data.id}`)
-      else {
-        setAdding(false)
-        setMessage({ kind: "error", text: result.error })
-      }
+      else failed(result.error)
+    })
+
+  const copy = (id: string) =>
+    start(async () => {
+      if (dirty && !(await saveOrder())) return
+      const result = await copyBlock(page, id)
+      if (result.ok) settle(result.data.items, draft ? "Duplicated, right below it." : "Duplicated, right below it. The copy is hidden until you show it.")
+      else failed(result.error)
     })
 
   const remove = (id: string) => {
     if (!window.confirm(`Delete “${rows[id]?.title}”? This can’t be undone.`)) return
     start(async () => {
+      if (dirty && !(await saveOrder())) return
       const result = await deleteBlock(id)
-      if (result.ok) {
-        const next = items.filter((item) => item.id !== id)
-        setItems(next)
-        setSaved(JSON.stringify(next))
-        router.refresh()
-      } else setMessage({ kind: "error", text: result.error })
+      if (result.ok) settle(result.data.items, "Section deleted.")
+      else failed(result.error)
     })
   }
 
@@ -160,6 +175,11 @@ export function LayoutEditor({
             <span className="hidden sm:inline">{item.hidden ? "Show" : "Hide"}</span>
           </button>
         )}
+        {item && canCopy(row.id) && (
+          <button type="button" onClick={() => copy(row.id)} disabled={pending} className="inline-flex size-8 items-center justify-center rounded-md text-slate hover:bg-[#f0eee9] hover:text-ink" aria-label={`Duplicate “${row.title}”`} title="Duplicate">
+            <CopyPlusIcon className="size-4" />
+          </button>
+        )}
         {row.block && (
           <button type="button" onClick={() => remove(row.id)} className="inline-flex size-8 items-center justify-center rounded-md text-slate hover:bg-[#fef3f2] hover:text-[#b42318]" aria-label={`Delete “${row.title}”`}>
             <Trash2Icon className="size-4" />
@@ -205,7 +225,15 @@ export function LayoutEditor({
         </div>
       )}
 
-      <SectionTypes open={adding} busy={pending} draft={draft} onClose={() => setAdding(false)} onPick={add} />
+      <SectionLibrary
+        open={adding}
+        busy={pending}
+        line={draft ? "The page is a draft, so only you see it for now." : "It starts hidden, so you can fill it in before anyone sees it."}
+        rows={content}
+        page={page}
+        onClose={() => setAdding(false)}
+        onPick={add}
+      />
     </div>
   )
 }

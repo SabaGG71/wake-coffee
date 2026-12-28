@@ -1,16 +1,18 @@
 import { JsonLd } from "@/components/json-ld"
-import { HomeBody } from "@/components/page-bodies"
+import { PageView } from "@/components/page-view"
+import { getRows } from "@/cms/content"
 import { pageMetadata } from "@/cms/seo"
 
 export function generateMetadata() {
   return pageMetadata("home")
 }
 
-export default function Home() {
+export default async function Home() {
+  const rows = await getRows()
   return (
     <>
-      <JsonLd />
-      <HomeBody />
+      <JsonLd rows={rows} />
+      <PageView rows={rows} page="home" />
     </>
   )
 }

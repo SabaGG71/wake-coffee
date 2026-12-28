@@ -2,13 +2,19 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState, useTransition } from "react"
 import { CheckCircle2Icon, ExternalLinkIcon, EyeIcon, EyeOffIcon, LoaderCircleIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { setField } from "@/cms/draft"
+import { layoutItemOf } from "@/cms/layout"
 import type { LinkOption } from "@/cms/links"
-import type { Field } from "@/cms/types"
-import { deleteBlock, resetSection, saveSection, setSectionVisible } from "@/app/admin/actions"
-import { FieldControl, LinkOptions } from "@/components/admin/fields"
+import { siteOf, type Rows } from "@/cms/rows"
+import type { Field, Row } from "@/cms/types"
+import { deleteBlock, resetSection, saveChanges, setSectionVisible } from "@/app/admin/actions"
+import { LinkOptions, SectionPicture } from "@/components/admin/fields"
+import { Miniature } from "@/components/admin/miniature"
+import { SectionFields, type FieldsTab } from "@/components/admin/section-fields"
+import { SectionView } from "@/components/page-view"
 import { Card, btn, timeAgo } from "@/components/admin/ui"
 import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard"
 
@@ -18,6 +24,9 @@ export type Visibility = { page: string; item: string; hidden: boolean; label: s
 
 type Props = {
   sectionKey: string
+  page: string
+  // The whole site's, to draw the section with.
+  rows: Rows
   title: string
   description: string
   path: string
@@ -36,8 +45,10 @@ type Props = {
   links: LinkOption[]
 }
 
-export function SectionEditor({ sectionKey, title, description, path, back, fields, initial, edited, updatedAt, added = null, visibility = null, draft = false, links }: Props) {
+export function SectionEditor({ sectionKey, page, rows, title, description, path, back, fields, initial, edited, updatedAt, added = null, visibility = null, draft = false, links }: Props) {
   const block = added === "section"
+  // The site settings aren't a section of a page.
+  const drawn = page !== "settings"
   const router = useRouter()
   const [value, setValue] = useState(initial)
   const [saved, setSaved] = useState(() => JSON.stringify(initial))
@@ -45,24 +56,30 @@ export function SectionEditor({ sectionKey, title, description, path, back, fiel
   const [status, setStatus] = useState<{ kind: "idle" | "saved" | "error"; message?: string }>({ kind: "idle" })
   const [meta, setMeta] = useState({ edited, updatedAt })
   const [hidden, setHidden] = useState(visibility?.hidden ?? false)
+  const [tab, setTab] = useState<FieldsTab>("content")
   const [pending, start] = useTransition()
 
   const dirty = useMemo(() => JSON.stringify(value) !== saved, [value, saved])
 
-  const save = useCallback(() => {
-    if (pending) return
+  // The section as it looks now, or with another design.
+  const site = useMemo(() => siteOf(rows, { still: true }), [rows])
+  const picture = (with_: Row) => <SectionView rows={{ ...rows, [sectionKey]: { ...value, ...with_ } }} id={layoutItemOf(page, sectionKey) ?? sectionKey} site={site} />
+  const store = async () => {
     const json = JSON.stringify(value)
+    const result = await saveChanges(JSON.stringify({ [sectionKey]: value }))
+    if (result.ok) {
+      setSaved(json)
+      setMeta({ edited: true, updatedAt: new Date().toISOString() })
+    } else setStatus({ kind: "error", message: result.error })
+    return result.ok
+  }
+
+  const save = () => {
+    if (pending) return
     start(async () => {
-      const result = await saveSection(sectionKey, json)
-      if (result.ok) {
-        setSaved(json)
-        setMeta({ edited: true, updatedAt: result.data.updatedAt })
-        setStatus({ kind: "saved" })
-      } else {
-        setStatus({ kind: "error", message: result.error })
-      }
+      if (await store()) setStatus({ kind: "saved" })
     })
-  }, [pending, sectionKey, value])
+  }
 
   const discard = () => {
     setValue(JSON.parse(saved))
@@ -90,13 +107,7 @@ export function SectionEditor({ sectionKey, title, description, path, back, fiel
   const setVisible = (visible: boolean) => {
     if (!visibility) return
     start(async () => {
-      if (visible && dirty) {
-        const json = JSON.stringify(value)
-        const result = await saveSection(sectionKey, json)
-        if (!result.ok) return setStatus({ kind: "error", message: result.error })
-        setSaved(json)
-        setMeta({ edited: true, updatedAt: result.data.updatedAt })
-      }
+      if (visible && dirty && !(await store())) return
       const result = await setSectionVisible(visibility.page, visibility.item, visible)
       if (result.ok) {
         setHidden(!visible)
@@ -128,7 +139,7 @@ export function SectionEditor({ sectionKey, title, description, path, back, fiel
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [dirty, save])
+  })
 
   return (
     <div className="pb-28">
@@ -188,16 +199,20 @@ export function SectionEditor({ sectionKey, title, description, path, back, fiel
         </div>
       )}
 
-      <Card key={formKey} className="space-y-7 p-5 sm:p-7">
+      {drawn && (
+        <figure className="mb-6">
+          <figcaption className="mb-2 text-sm font-medium text-slate">How it looks</figcaption>
+          <div className="max-h-[24rem] overflow-y-auto overscroll-contain rounded-xl ring-1 ring-ink/15">
+            <Miniature className="h-auto">{picture({})}</Miniature>
+          </div>
+        </figure>
+      )}
+
+      <Card key={formKey} className="p-5 sm:p-7">
         <LinkOptions value={links}>
-          {fields.map((field) => (
-            <FieldControl
-              key={field.key}
-              field={field}
-              value={value[field.key]}
-              onChange={(v) => setValue((current) => ({ ...current, [field.key]: v }))}
-            />
-          ))}
+          <SectionPicture value={picture}>
+            <SectionFields fields={fields} value={value} tab={tab} onTab={setTab} onChange={(key, v) => setValue((current) => setField(current, key, v))} />
+          </SectionPicture>
         </LinkOptions>
       </Card>
 

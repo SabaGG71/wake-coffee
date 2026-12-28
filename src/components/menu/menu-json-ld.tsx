@@ -1,24 +1,21 @@
 import { SchemaScript } from "@/components/json-ld"
 import { site } from "@/content/site"
-import { getPaths, getSection } from "@/cms/content"
+import { pathsOf, sectionOf, type Rows } from "@/cms/rows"
 import { businessId } from "@/cms/schema"
 import { absolute } from "@/lib/site-url"
 
 type Item = { name: string; line?: string }
 
 // schema.org Menu built from the same lists the page shows. No prices, like the page.
-export async function MenuJsonLd() {
-  const paths = await getPaths()
-  const [signatures, classics, tea, riptides, seasonal, salads, soup, sandwiches] = await Promise.all([
-    getSection("menu.signatures"),
-    getSection("menu.classics"),
-    getSection("menu.tea"),
-    getSection("menu.riptides"),
-    getSection("menu.seasonal"),
-    getSection("menu.salads"),
-    getSection("menu.soup"),
-    getSection("menu.sandwiches"),
-  ])
+export function MenuJsonLd({ rows }: { rows: Rows }) {
+  const signatures = sectionOf(rows, "menu.signatures")
+  const classics = sectionOf(rows, "menu.classics")
+  const tea = sectionOf(rows, "menu.tea")
+  const riptides = sectionOf(rows, "menu.riptides")
+  const seasonal = sectionOf(rows, "menu.seasonal")
+  const salads = sectionOf(rows, "menu.salads")
+  const soup = sectionOf(rows, "menu.soup")
+  const sandwiches = sectionOf(rows, "menu.sandwiches")
   const item = (i: Item) => ({ "@type": "MenuItem", name: i.name, ...(i.line && { description: i.line }) })
   const section = (name: string, items: Item[]) => ({
     "@type": "MenuSection",
@@ -30,7 +27,7 @@ export async function MenuJsonLd() {
     "@context": "https://schema.org",
     "@type": "Menu",
     name: `${site.name} catering menu`,
-    url: absolute(paths.menu),
+    url: absolute(pathsOf(rows).menu),
     provider: { "@type": "LocalBusiness", name: site.name, "@id": businessId() },
     hasMenuSection: [
       section(signatures.title, signatures.drinks),

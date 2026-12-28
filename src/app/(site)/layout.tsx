@@ -1,6 +1,7 @@
 import { SiteFrame } from "@/components/site/site-frame"
+import { getRows } from "@/cms/content"
 
 // The public site. The editor (/admin) has its own layout.
-export default function SiteLayout({ children }: { children: React.ReactNode }) {
-  return <SiteFrame>{children}</SiteFrame>
+export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  return <SiteFrame rows={await getRows()}>{children}</SiteFrame>
 }

@@ -2,29 +2,20 @@
 
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
-import { eq, sql } from "drizzle-orm"
+import { inArray, sql } from "drizzle-orm"
 import { requireDb } from "@/db"
 import { content } from "@/db/schema"
 import { SESSION_COOKIE } from "@/cms/auth"
-import { readLayoutForEditing, readPages, readSectionForEditing } from "@/cms/content"
-import { isBlockType, startingValues } from "@/cms/blocks"
-import {
-  isBlockKey,
-  isCustomPage,
-  isHeaderKey,
-  isLayoutPage,
-  layoutKey,
-  layoutOf,
-  normalizeLayout,
-  pageOfHeader,
-  type LayoutItem,
-  type LayoutPage,
-} from "@/cms/layout"
-import { cleanColors, cleanFields } from "@/cms/normalize"
-import { DEFAULT_SLUGS, previousSlugs, slugProblem } from "@/cms/paths"
+import { readPages, readRows } from "@/cms/content"
+import { addSection, duplicateSection, removeSection, showSection, type Changes } from "@/cms/draft"
+import { isBlockKey, isCustomPage, isHeaderKey, isLayoutPage, layoutKey, pageOfHeader, type LayoutItem, type LayoutPage } from "@/cms/layout"
+import { DEFAULT_SLUGS, previousSlugs } from "@/cms/paths"
 import { refreshSite } from "@/cms/refresh"
+import { pagesOf, sectionOf, type Rows } from "@/cms/rows"
+import { cleanChanges } from "@/cms/save"
 import { findSection } from "@/cms/sections"
 import { requireEditor } from "@/cms/session"
+import type { Row } from "@/cms/types"
 import {
   deleteUpload,
   listUploads,
@@ -46,84 +37,58 @@ export async function logout() {
   redirect("/admin/login")
 }
 
-// The page a change is for: a built-in one, or one made in the editor that's
-// still there (another tab may have deleted it).
-async function layoutPage(page: string): Promise<LayoutPage> {
-  if (!isLayoutPage(page)) throw new Error("That page has no sections to arrange.")
-  if (isCustomPage(page) && !(await readPages()).some((p) => p.key === page)) throw new Error("That page was deleted.")
-  return page
-}
+// ---- Saving -----------------------------------------------------------------
 
-// Saves one section. Only the fields the section describes are kept, cleaned
-// on the server (src/cms/normalize.ts), then every page shows them right away.
-export async function saveSection(key: string, json: string): Promise<ActionResult<{ updatedAt: string }>> {
-  await requireEditor()
-  try {
-    // Added sections keep the type and page they were created with.
-    const current = await readSectionForEditing(key)
-    if (!current) return { ok: false, error: "That section doesn’t exist." }
-    const { def, block } = current
-    const input = JSON.parse(json)
-    const colors = cleanColors(def.fields, input?._colors)
-    const data: Record<string, unknown> = {
-      ...(block && { type: block.type, page: block.page }),
-      ...cleanFields(def.fields, input),
-      ...(Object.keys(colors).length && { _colors: colors }),
-    }
-    // Page addresses: valid and different, and the old ones remembered, so
-    // they keep opening their page.
-    if (key === "settings.pages") {
-      const problem = slugProblem(data, await readPages())
-      if (problem) return { ok: false, error: problem }
-      data._previous = previousSlugs(current.value, data)
-    }
-    // A page on the site keeps its main heading, which publishing asks for.
-    if (isHeaderKey(key) && !`${data.title ?? ""}${data.titleAccent ?? ""}`.trim()) {
-      const page = (await readPages()).find((p) => p.key === pageOfHeader(key))
-      if (page?.status === "published") return { ok: false, error: "This page is on the site, so it needs a heading." }
-    }
-    const [row] = await requireDb()
+// Every save of the site's content goes through here: worked out from the rows
+// as they are now, checked and cleaned (src/cms/save.ts), stored with one
+// insert, and shown on every page right away.
+async function store(change: (rows: Rows) => unknown): Promise<Changes> {
+  const rows = await readRows()
+  const changes = cleanChanges(rows, change(rows))
+  const db = requireDb()
+  const written = Object.entries(changes).flatMap(([key, data]) => (data ? [{ key, data }] : []))
+  const removed = Object.keys(changes).filter((key) => !changes[key])
+  if (written.length) {
+    await db
       .insert(content)
-      .values({ key, data })
-      .onConflictDoUpdate({ target: content.key, set: { data, updatedAt: sql`now()` } })
-      .returning({ updatedAt: content.updatedAt })
-    refreshSite()
-    return { ok: true, data: { updatedAt: row.updatedAt.toISOString() } }
-  } catch (error) {
-    return fail(error)
+      .values(written)
+      .onConflictDoUpdate({ target: content.key, set: { data: sql`excluded.data`, updatedAt: sql`now()` } })
   }
+  if (removed.length) await db.delete(content).where(inArray(content.key, removed))
+  refreshSite()
+  return changes
 }
 
-// The section as it is now, for the "Edit on the page" view.
-export async function loadSection(key: string): Promise<ActionResult<{ value: Record<string, unknown> }>> {
+// Any number of sections and page orders at once: { "home.hero": {...},
+// "block.1a2b3c4d": null, "layout.home": { items } }. Returns them as stored.
+export async function saveChanges(json: string): Promise<ActionResult<Changes>> {
   await requireEditor()
   try {
-    const current = await readSectionForEditing(key)
-    if (!current) return { ok: false, error: "That section doesn’t exist." }
-    return { ok: true, data: { value: current.value } }
+    return { ok: true, data: await store(() => JSON.parse(json)) }
   } catch (error) {
     return fail(error)
   }
 }
 
 // Removes the edits, so the section shows its original text again.
-export async function resetSection(key: string): Promise<ActionResult<{ value: Record<string, unknown> }>> {
+export async function resetSection(key: string): Promise<ActionResult<{ value: Row }>> {
   await requireEditor()
   const def = findSection(key)
   if (!def) return { ok: false, error: "Added sections have no original to go back to." }
   try {
+    const db = requireDb()
     // Back to /menu and /quote; every address used so far still opens its page.
     if (key === "settings.pages") {
-      const current = await readSectionForEditing(key)
-      const data = { ...DEFAULT_SLUGS, _previous: previousSlugs(current?.value ?? {}, DEFAULT_SLUGS) }
-      await requireDb()
+      const before = sectionOf(await readRows(), "settings.pages")
+      const data = { ...DEFAULT_SLUGS, _previous: previousSlugs(before, DEFAULT_SLUGS) }
+      await db
         .insert(content)
         .values({ key, data })
         .onConflictDoUpdate({ target: content.key, set: { data, updatedAt: sql`now()` } })
       refreshSite()
       return { ok: true, data: { value: data } }
     }
-    await requireDb().delete(content).where(eq(content.key, key))
+    await db.delete(content).where(inArray(content.key, [key]))
     refreshSite()
     return { ok: true, data: { value: def.defaults } }
   } catch (error) {
@@ -131,93 +96,80 @@ export async function resetSection(key: string): Promise<ActionResult<{ value: R
   }
 }
 
-// ---- Sections on a page: order, show/hide, add, delete ---------------------
+// ---- Sections on a page, from the list: show or hide, add, copy, delete ------
 
-type LayoutResult = ActionResult<{ items: LayoutItem[]; blocks: Record<string, { type: string; title: string }> }>
-
-export async function loadLayout(page: string): Promise<LayoutResult> {
-  await requireEditor()
-  try {
-    const { items, blocks } = await readLayoutForEditing(await layoutPage(page))
-    return { ok: true, data: { items, blocks } }
-  } catch (error) {
-    return fail(error)
-  }
+function pageIn(rows: Rows, page: string): LayoutPage {
+  if (!isLayoutPage(page)) throw new Error("That page has no sections to arrange.")
+  if (isCustomPage(page) && !rows[page]) throw new Error("That page was deleted.")
+  return page
 }
-
-async function writeLayout(page: LayoutPage, items: unknown) {
-  const { blocks } = await readLayoutForEditing(page)
-  const clean = normalizeLayout(page, items, Object.keys(blocks))
-  await requireDb()
-    .insert(content)
-    .values({ key: layoutKey(page), data: { items: clean } })
-    .onConflictDoUpdate({ target: content.key, set: { data: { items: clean }, updatedAt: sql`now()` } })
-  refreshSite()
-  return clean
-}
-
-export async function saveLayout(page: string, items: LayoutItem[]): Promise<ActionResult<{ items: LayoutItem[] }>> {
-  await requireEditor()
-  try {
-    return { ok: true, data: { items: await writeLayout(await layoutPage(page), items) } }
-  } catch (error) {
-    return fail(error)
-  }
-}
+const itemsIn = (changes: Changes, page: string) => (changes[layoutKey(page as LayoutPage)]?.items ?? []) as LayoutItem[]
 
 export async function setSectionVisible(page: string, id: string, visible: boolean): Promise<ActionResult<{ items: LayoutItem[] }>> {
   await requireEditor()
   try {
-    const target = await layoutPage(page)
-    const { items } = await readLayoutForEditing(target)
-    const next = items.map((item) => (item.id === id ? (visible ? { id } : { id, hidden: true }) : item))
-    return { ok: true, data: { items: await writeLayout(target, next) } }
+    const changes = await store((rows) => showSection(rows, pageIn(rows, page), id, visible))
+    return { ok: true, data: { items: itemsIn(changes, page) } }
   } catch (error) {
     return fail(error)
   }
 }
 
-// A new section from a template, hidden until the client shows it. On a page
-// that's still a draft it shows right away: nobody else sees the page yet. It
-// goes right after `afterId` (the page's first section puts it at the top).
-export async function createBlock(page: string, type: string, afterId: string | null): Promise<ActionResult<{ id: string; items: LayoutItem[] }>> {
+// A new section at the end of a page, or a copy of one of its sections right
+// below it. It's hidden until the client shows it, so nobody sees it half
+// done. On a page that's still a draft it shows right away: nobody else sees
+// the page yet.
+async function add(page: string, make: (rows: Rows, page: LayoutPage, hidden: boolean) => { id: string; changes: Changes } | null) {
+  let id = ""
+  const changes = await store((rows) => {
+    const target = pageIn(rows, page)
+    const draft = pagesOf(rows).find((p) => p.key === target)?.status === "draft"
+    const made = make(rows, target, !draft)
+    if (!made) throw new Error("That section isn’t there anymore.")
+    id = made.id
+    return made.changes
+  })
+  return { id, items: itemsIn(changes, page) }
+}
+
+export async function createBlock(page: string, row: Row): Promise<ActionResult<{ id: string; items: LayoutItem[] }>> {
   await requireEditor()
-  if (!isBlockType(type)) return { ok: false, error: "That kind of section doesn’t exist." }
   try {
-    const target = await layoutPage(page)
-    const draft = isCustomPage(target) && (await readPages()).find((p) => p.key === target)?.status === "draft"
-    const id = `block.${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`
-    await requireDb()
-      .insert(content)
-      .values({ key: id, data: { type, page: target, ...startingValues(type, target) } })
-    const { items } = await readLayoutForEditing(target)
-    const without = items.filter((item) => item.id !== id)
-    const at = afterId === layoutOf(target).top ? 0 : afterId ? without.findIndex((item) => item.id === afterId) + 1 : without.length
-    const next = [...without.slice(0, Math.max(0, at)), draft ? { id } : { id, hidden: true }, ...without.slice(Math.max(0, at))]
-    return { ok: true, data: { id, items: await writeLayout(target, next) } }
+    return { ok: true, data: await add(page, (rows, target, hidden) => addSection(rows, target, row, null, hidden)) }
   } catch (error) {
     return fail(error)
   }
 }
 
-export async function deleteBlock(id: string): Promise<ActionResult<null>> {
+export async function copyBlock(page: string, from: string): Promise<ActionResult<{ id: string; items: LayoutItem[] }>> {
   await requireEditor()
-  if (!isBlockKey(id)) return { ok: false, error: "Only added sections can be deleted. Built-in ones can be hidden." }
   try {
-    const db = requireDb()
-    const [row] = await db.select({ data: content.data }).from(content).where(eq(content.key, id)).limit(1)
-    await db.delete(content).where(eq(content.key, id))
-    const page = (row?.data as { page?: string } | undefined)?.page
-    if (page && isLayoutPage(page)) {
-      const { items } = await readLayoutForEditing(page)
-      await writeLayout(page, items.filter((item) => item.id !== id))
-    }
-    refreshSite()
-    return { ok: true, data: null }
+    const data = await add(page, (rows, target, hidden) => {
+      const made = duplicateSection(rows, target, from)
+      return made && { ...made, changes: { ...made.changes, ...showSection({ ...rows, ...made.changes } as Rows, target, made.id, !hidden) } }
+    })
+    return { ok: true, data }
   } catch (error) {
     return fail(error)
   }
 }
+
+export async function deleteBlock(id: string): Promise<ActionResult<{ items: LayoutItem[] }>> {
+  await requireEditor()
+  try {
+    if (!isBlockKey(id)) return { ok: false, error: "Only added sections can be deleted. Built-in ones can be hidden." }
+    let page: unknown
+    const changes = await store((rows) => {
+      page = rows[id]?.page
+      return isLayoutPage(page) ? removeSection(rows, page, id) : { [id]: null }
+    })
+    return { ok: true, data: { items: itemsIn(changes, String(page)) } }
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+// ---- Photos -----------------------------------------------------------------
 
 export async function uploadPhoto(formData: FormData): Promise<ActionResult<MediaItem>> {
   await requireEditor()

@@ -2,40 +2,49 @@ import Image from "next/image"
 import { ImageIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { findPhoto } from "@/lib/assets"
+import type { ImageValue } from "@/cms/types"
 
 type PhotoProps = {
-  // File name in public/photos, without the extension.
-  name: string
-  alt: string
-  // What the photo should show, printed on the placeholder until it arrives.
+  image: ImageValue
+  // What the photo should show, on the placeholder until there is one.
   label: string
   sizes: string
   preload?: boolean
+  // In a small picture of the section: the smallest file will do.
+  still?: boolean
+  // The whole picture, uncropped: a logo.
+  whole?: boolean
   tone?: "sand" | "tile"
   className?: string
   // "section:path" for the editor's "Edit on the page" view (src/cms/visual.ts).
   edit?: string
 }
 
-export function Photo({ name, alt, label, sizes, preload, tone = "sand", className, edit }: PhotoProps) {
-  const src = findPhoto(name)
+export function Photo({ image, label, sizes, preload, still, whole, tone = "sand", className, edit }: PhotoProps) {
+  const src = findPhoto(image.src)
+  const [x, y] = (image.focus ?? "").split(" ")
 
   return (
     <div className={cn("relative overflow-hidden", className)} data-cms={edit}>
       {src ? (
-        <Image src={src} alt={alt} fill sizes={sizes} preload={preload} className="object-cover" />
+        <Image
+          src={src}
+          alt={image.alt}
+          fill
+          sizes={still ? "160px" : sizes}
+          preload={preload && !still}
+          className={whole ? "object-contain" : "object-cover"}
+          style={y ? { objectPosition: `${x}% ${y}%` } : undefined}
+        />
       ) : (
         <div
           className={cn(
-            "absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-slate/80",
+            "on-light absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-slate/80",
             tone === "sand" ? "bg-sand" : "bg-tile",
           )}
         >
           <ImageIcon className="size-8 stroke-[1.5]" aria-hidden />
           <span className="text-[15px] font-medium">{label}</span>
-          {process.env.NODE_ENV === "development" && (
-            <code className="text-xs opacity-70">public/photos/{name}.jpg</code>
-          )}
         </div>
       )}
     </div>

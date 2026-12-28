@@ -1,27 +1,15 @@
-// Sections the client can add to a page, each a Wake-style template with its
-// own fields. An added section is stored as the content row "block.<id>" with
-// its type and page; its place on the page lives in the layout (layout.ts).
+// Sections the client can add to a page, each a template with its own fields
+// and a few ready designs (src/cms/fields.ts). An added section is stored as
+// the content row "block.<id>" with its type and page; its place on the page
+// lives in the layout (layout.ts). Every built-in section of the site is a
+// template too: a copy of it can go on any page.
 // Also the first section of a page made in the editor (PAGE_HEADER, stored as
 // "header.<id>"): every such page has exactly one, and it can't be removed.
-import type { Field, ImageValue, Rich, SectionDef } from "@/cms/types"
-import { findSection } from "@/cms/sections"
-import { isBlockKey, isCustomPage, isHeaderKey, isLayoutPage, layoutOf, pageOfHeader, type LayoutPage } from "@/cms/layout"
-import { DEFAULT_LINK, FORM_LINK } from "@/cms/links"
-
-const text = (key: string, label: string, help?: string): Field => ({ type: "text", key, label, help })
-const area = (key: string, label: string, help?: string): Field => ({ type: "text", key, label, help, multiline: true })
-const rich = (key: string, label: string, help?: string): Field => ({ type: "rich", key, label, help })
-const image = (key: string, label: string, help?: string): Field => ({ type: "image", key, label, help })
-const select = (key: string, label: string, options: [string, string][], help?: string): Field => ({
-  type: "select",
-  key,
-  label,
-  help,
-  options: options.map(([value, l]) => ({ value, label: l })),
-})
-const buttonLink: Field = { type: "link", key: "buttonLink", label: "Button opens" }
-const img = (src: string, alt: string): ImageValue => ({ src, alt })
-const r = (value: string): Rich => value
+import type { Field, Row, SectionDef, TableValue } from "@/cms/types"
+import { SECTIONS, findSection, type SectionData, type SectionKey } from "@/cms/sections"
+import { ITEM_LABELS, ITEM_PARTS, isBlockKey, isCustomPage, isHeaderKey, isLayoutPage, layoutOf, pageOfHeader, type LayoutPage } from "@/cms/layout"
+import { DEFAULT_LINK, FORM_LINK, NO_LINK, PHONE_LINK, anchorFor } from "@/cms/links"
+import * as f from "@/cms/fields"
 
 // Example text in the templates. Fine in a draft or a hidden section; before a
 // page is published the editor points at whatever is still there.
@@ -32,11 +20,12 @@ export const SAMPLE = {
   line: "One more line if you need it.",
   points: ["First point", "Second point", "Third point"],
   point: "A short line about it.",
-  questions: ["Your first question?", "Your second question?"],
+  questions: ["Your first question?", "Your second question?", "Your third question?"],
   answer: "The answer.",
   intro: "Write two or three short lines here. What do guests get, and who is it for?",
   service: "Say what makes it worth booking. What do you bring, and how does it work on the day?",
   event: "Say how it goes at this kind of event. When do you arrive, what do guests get, and what do people love about it?",
+  rows: ["First row", "Second row", "Third row"],
 }
 const SAMPLES = new Set(Object.values(SAMPLE).flat())
 
@@ -46,195 +35,266 @@ export function hasSample(value: unknown): boolean {
   return Boolean(value) && typeof value === "object" && Object.values(value as object).some(hasSample)
 }
 
-function blockType<D extends Record<string, unknown>>(def: {
-  label: string
-  description: string
-  icon: "image" | "megaphone" | "grid" | "list" | "help" | "mouse"
-  fields: Field[]
-  defaults: D
-}) {
+function blockType<D extends Record<string, unknown>>(def: { label: string; description: string; fields: Field[]; defaults: D }) {
   return def
 }
+
+const CTA = "Get my custom quote"
+const button = [f.text("button", "Button", "Leave empty for no button."), f.link("buttonLink", "Button opens")]
+
+export type Point = { title: string; line: string; image?: { src: string; alt: string }; link?: string }
+export const point = (title: string, line: string) => ({ title, line, image: f.noPhoto, link: NO_LINK })
 
 export const BLOCK_TYPES = {
   textPhoto: blockType({
     label: "Text and photo",
-    description: "A heading, a paragraph and a button next to a photo.",
-    icon: "image",
+    description: "A heading, a paragraph and a button with a photo.",
     fields: [
-      text("eyebrow", "Small line above the heading"),
-      text("title", "Heading"),
-      rich("body", "Text"),
-      image("photo", "Photo", "Leave empty for text only."),
-      select("photoSide", "Photo side", [
-        ["left", "Left"],
-        ["right", "Right"],
-      ]),
-      select("background", "Background", [
-        ["paper", "Light"],
-        ["mint", "Mint"],
-        ["sand", "Sand"],
-      ]),
-      text("button", "Button", "Leave empty for no button."),
-      buttonLink,
+      f.eyebrow,
+      f.title,
+      f.rich("body", "Text"),
+      f.image("photo", "Photo", "Leave empty for text only."),
+      f.points,
+      ...button,
+      ...f.secondButton,
+      f.designs(["beside", "Photo beside"], ["card", "In a box"], ["wide", "Wide photo"], ["words", "Words only"]),
+      f.background(),
+      f.boxColor("white", ["design", "card"]),
+      f.photoSide(["design", "beside", "card"]),
+      f.photoShape(["design", "beside"]),
+      f.photoFrame(["design", "beside", "wide"]),
+      f.align(["design", "words"]),
+      f.buttonLook(),
+      f.headingSize(),
+      f.space(),
     ],
     defaults: {
       eyebrow: SAMPLE.eyebrow,
       title: SAMPLE.heading,
-      body: r(SAMPLE.text),
-      photo: img("wake-coffee-cup-with-latte-art-2", "A latte with rosetta art in a white Wake cup"),
-      photoSide: "left",
-      background: "paper",
-      button: "Get my custom quote",
+      body: f.r(SAMPLE.text),
+      photo: f.img("wake-coffee-cup-with-latte-art-2", "A latte with rosetta art in a white Wake cup"),
+      points: [] as { title: string; line: string }[],
+      button: CTA,
       buttonLink: DEFAULT_LINK,
+      second: "",
+      secondLink: DEFAULT_LINK,
+      design: "beside",
+      boxColor: "white",
+      photoSide: "left",
+      photoShape: "tall",
+      photoFrame: "shadow",
+      align: "left",
+      buttonLook: "solid",
+      ...f.look(),
     },
   }),
-  statement: blockType({
-    label: "Big statement",
-    description: "One bold line on a colored band, like “Good Food Doesn’t Lie.”",
-    icon: "megaphone",
+  reviews: blockType({
+    label: "Reviews",
+    description: "What people say about you, in their own words.",
+    fields: f.reviewFields,
+    defaults: { eyebrow: "", title: "", quotes: [] as f.Quote[], ...f.reviewLook },
+  }),
+  cards: blockType({
+    label: "Points",
+    description: "Two to eight short points: what’s included, steps, event types.",
     fields: [
-      text("title", "Big line"),
-      area("body", "Line under it", "Leave empty for none."),
-      select("background", "Band color", [
-        ["gold", "Gold"],
-        ["mint", "Mint"],
-        ["teal", "Teal"],
-        ["ink", "Dark"],
-      ]),
-      { type: "toggle", key: "mascot", label: "Show the mascot" },
+      f.eyebrow,
+      f.title,
+      f.area("intro", "Line under the heading", "Leave empty for none."),
+      f.list(
+        "items",
+        "Points",
+        "point",
+        [
+          f.text("title", "Title"),
+          f.area("line", "Line"),
+          f.image("image", "Photo", "Shows in the design with photos."),
+          f.maybeLink("link", "Opens", "Makes the title a link, for example to a page about it."),
+        ],
+        { titleKey: "title", max: 8 },
+      ),
+      f.designs(["lines", "Simple"], ["boxes", "Boxes"], ["steps", "Numbered steps"], ["rows", "Rows beside the heading"], ["photos", "With photos"]),
+      f.background(),
+      f.boxColor("white", ["design", "boxes", "photos"]),
+      f.columns(2, 3, 4)(["design", "lines", "boxes", "steps", "photos"]),
+      f.headingSize(),
+      f.space(),
     ],
     defaults: {
-      title: "Good coffee, good people.",
-      body: SAMPLE.line,
-      background: "gold",
-      mascot: true,
+      eyebrow: "Why Wake",
+      title: "What you can count on.",
+      intro: "",
+      items: SAMPLE.points.map((title): Point => point(title, SAMPLE.point)),
+      design: "lines",
+      boxColor: "white",
+      columns: "3",
+      ...f.look(),
     },
   }),
   gallery: blockType({
     label: "Photo gallery",
     description: "A grid of photos with a heading.",
-    icon: "grid",
-    fields: [
-      text("eyebrow", "Small line above the heading"),
-      text("title", "Heading"),
-      {
-        type: "list",
-        key: "items",
-        label: "Photos",
-        itemName: "photo",
-        max: 12,
-        item: [
-          image("image", "Photo"),
-          select("span", "Size in the grid", [
-            ["", "Small"],
-            ["wide", "Wide"],
-            ["tall", "Tall"],
-            ["big", "Big"],
-          ]),
-        ],
-      },
-    ],
+    fields: [f.eyebrow, f.title, f.photoItems, ...f.photoDesign],
     defaults: {
       eyebrow: "Photos",
       title: "A few more moments.",
       items: [
-        { image: img("wake-mobile-cafe-draft-latte-truck", "The Wake kei truck with draft lattes on tap"), span: "wide" },
-        { image: img("branded-iced-coffee-cups-at-event", "Two iced lattes in Wake cups held up at an event"), span: "" },
-        { image: img("wake-espresso-bar-teacher-appreciation", "The Wake Espresso Bar set up at a school"), span: "" },
+        { image: f.img("wake-mobile-cafe-draft-latte-truck", "The Wake kei truck with draft lattes on tap"), span: "wide", caption: "" },
+        { image: f.img("branded-iced-coffee-cups-at-event", "Two iced lattes in Wake cups held up at an event"), span: "", caption: "" },
+        { image: f.img("wake-espresso-bar-teacher-appreciation", "The Wake Espresso Bar set up at a school"), span: "", caption: "" },
       ],
-    },
-  }),
-  cards: blockType({
-    label: "Points",
-    description: "Three to six short points, each with a title and a line.",
-    icon: "list",
-    fields: [
-      text("eyebrow", "Small line above the heading"),
-      text("title", "Heading"),
-      {
-        type: "list",
-        key: "items",
-        label: "Points",
-        itemName: "point",
-        titleKey: "title",
-        max: 6,
-        item: [text("title", "Title"), area("line", "Line")],
-      },
-    ],
-    defaults: {
-      eyebrow: "Why Wake",
-      title: "What you can count on.",
-      items: [
-        { title: SAMPLE.points[0], line: SAMPLE.point },
-        { title: SAMPLE.points[1], line: SAMPLE.point },
-        { title: SAMPLE.points[2], line: SAMPLE.point },
-      ],
+      ...f.photoLook,
     },
   }),
   faq: blockType({
     label: "Questions and answers",
-    description: "Questions that open to show their answer.",
-    icon: "help",
+    description: "Questions that open to show their answer. Google reads them too.",
     fields: [
-      text("eyebrow", "Small line above the heading"),
-      text("title", "Heading"),
-      {
-        type: "list",
-        key: "items",
-        label: "Questions",
-        itemName: "question",
-        titleKey: "question",
-        item: [text("question", "Question"), rich("answer", "Answer")],
-      },
+      f.eyebrow,
+      f.title,
+      f.list("items", "Questions", "question", [f.text("question", "Question"), f.rich("answer", "Answer")], { titleKey: "question" }),
+      f.designs(["side", "Beside the heading"], ["center", "In the middle"], ["open", "All answers showing"]),
+      f.background(),
+      f.headingSize(),
+      f.space(),
     ],
     defaults: {
       eyebrow: "FAQ",
       title: "Questions, answered.",
-      items: [
-        { question: SAMPLE.questions[0], answer: r(SAMPLE.answer) },
-        { question: SAMPLE.questions[1], answer: r(SAMPLE.answer) },
-      ],
+      items: SAMPLE.questions.slice(0, 2).map((question) => ({ question, answer: f.r(SAMPLE.answer) })),
+      design: "side",
+      ...f.look(),
     },
   }),
   cta: blockType({
     label: "Call to action",
-    description: "A box that asks for a quote, with a button.",
-    icon: "mouse",
-    fields: [text("title", "Heading"), area("body", "Text"), text("button", "Button"), buttonLink],
+    description: "Asks for a quote, with a button.",
+    fields: [
+      f.title,
+      f.area("body", "Text", "Leave empty for none."),
+      ...button,
+      f.toggle("phone", "Show the phone number too"),
+      f.image("photo", "Photo", undefined, ["design", "photo"]),
+      f.designs(["box", "In a box"], ["band", "Across the page"], ["photo", "With a photo"]),
+      f.background(),
+      f.boxColor("mint", ["design", "box", "photo"]),
+      f.photoSide(["design", "photo"]),
+      f.headingSize(),
+      f.space(),
+    ],
     defaults: {
       title: "Planning an event?",
       body: "Tell us the date and the place. We’ll come back with the right setup and a custom quote.",
-      button: "Get my custom quote",
+      button: CTA,
       buttonLink: DEFAULT_LINK,
+      phone: false,
+      photo: f.noPhoto,
+      design: "box",
+      boxColor: "mint",
+      photoSide: "right",
+      ...f.look(),
+    },
+  }),
+  statement: blockType({
+    label: "Big statement",
+    description: "One bold line across the page, like “Good Food Doesn’t Lie.”",
+    fields: [
+      f.text("title", "Big line"),
+      f.area("body", "Line under it", "Leave empty for none."),
+      f.toggle("mascot", "Show the mascot"),
+      f.background("gold"),
+      f.align(),
+      f.headingSize(),
+      f.space(),
+    ],
+    defaults: { title: "Good coffee, good people.", body: SAMPLE.line, mascot: true, align: "left", ...f.look("gold") },
+  }),
+  names: blockType({
+    label: "Names and logos",
+    description: "Who you’ve done events with.",
+    fields: [
+      f.text("title", "Line above the names"),
+      f.list("items", "Names", "name", [f.text("name", "Name"), f.image("logo", "Logo", "Shows in the design with logos. A name without one stays a name.")], {
+        titleKey: "name",
+        max: 24,
+        help: "Only companies you’ve really worked with.",
+      }),
+      f.designs(["names", "Names"], ["logos", "Logos"]),
+      f.background(),
+      f.align(),
+      f.space(),
+    ],
+    defaults: { title: "We’ve done events with", items: [] as { name: string; logo: { src: string; alt: string } }[], design: "names", align: "left", background: "paper", space: "normal" },
+  }),
+  table: blockType({
+    label: "Comparison table",
+    description: "Rows and columns with checkmarks, like the packages table.",
+    fields: [f.eyebrow, f.title, { type: "table", key: "table", label: "Table" }, f.background(), f.headingSize(), f.space()],
+    defaults: {
+      eyebrow: "",
+      title: "Compare side by side.",
+      table: {
+        columns: ["Wake Mobile Café", "The other option"],
+        rows: SAMPLE.rows.map((label) => ({ label, cells: ["yes", ""] })),
+      } as TableValue,
+      ...f.look(),
     },
   }),
 }
 
-export type BlockTypeKey = keyof typeof BLOCK_TYPES
-export type BlockData<T extends BlockTypeKey> = (typeof BLOCK_TYPES)[T]["defaults"]
+export type OwnType = keyof typeof BLOCK_TYPES
+export type BlockData<T extends OwnType> = (typeof BLOCK_TYPES)[T]["defaults"]
 
-export const isBlockType = (type: unknown): type is BlockTypeKey => typeof type === "string" && Object.hasOwn(BLOCK_TYPES, type)
-export const anchorFor = (id: string) => id.replace(".", "-")
+// ---- Built-in sections as templates --------------------------------------------
 
-// What a new section starts with. On a page made in the editor its button
-// jumps to the quote form at the end of that page instead of leaving it.
-export function startingValues(type: BlockTypeKey, page: LayoutPage): Record<string, unknown> {
-  const { defaults } = BLOCK_TYPES[type]
-  return { ...defaults, ...(isCustomPage(page) && "buttonLink" in defaults && { buttonLink: FORM_LINK }) }
+const NOT_COPIED = ["home.hero", "home.quote", "menu.intro", "quote.desk"]
+const PART_KEYS = new Set(Object.values(ITEM_PARTS).flatMap(([, ...parts]) => parts))
+
+export const COPIED = SECTIONS.filter((s) => s.page !== "settings" && !NOT_COPIED.includes(s.key) && !PART_KEYS.has(s.key)).map((s) => s.key)
+
+// The parts kept with a section that has more than one: "menu.tea" is "tea"
+// inside a copy of "menu.classics".
+export const partsOf = (type: string) => (ITEM_PARTS[type] ?? []).slice(1).map((key) => ({ key: key as SectionKey, name: key.split(".")[1] }))
+
+export type BlockTypeKey = OwnType | SectionKey
+export type Template = { label: string; description: string; fields: Field[]; defaults: Row }
+
+export const isOwnType = (type: unknown): type is OwnType => typeof type === "string" && Object.hasOwn(BLOCK_TYPES, type)
+export const isBlockType = (type: unknown): type is BlockTypeKey => isOwnType(type) || (typeof type === "string" && COPIED.includes(type as SectionKey))
+
+const copies = new Map<string, Template>()
+
+export function templateOf(type: BlockTypeKey): Template {
+  if (isOwnType(type)) return BLOCK_TYPES[type]
+  let template = copies.get(type)
+  if (!template) {
+    const section = findSection(type)!
+    const parts = partsOf(type).map(({ key, name }) => ({ name, section: findSection(key)! }))
+    template = {
+      label: ITEM_LABELS[type] ?? section.title,
+      description: section.description,
+      // A copy of the packages is there to be seen: hiding it is for its page.
+      fields: [
+        ...section.fields.filter((field) => field.key !== "show"),
+        ...parts.map(({ name, section: part }): Field => ({ type: "group", key: name, label: part.title, fields: part.fields })),
+      ],
+      defaults: { ...section.defaults, ...Object.fromEntries(parts.map(({ name, section: part }) => [name, part.defaults])) },
+    }
+    copies.set(type, template)
+  }
+  return template
 }
 
 export function blockDef(id: string, type: BlockTypeKey, page: LayoutPage): SectionDef {
-  const t = BLOCK_TYPES[type]
-  return {
-    key: id,
-    page,
-    title: t.label,
-    description: t.description,
-    path: `${layoutOf(page).path}#${anchorFor(id)}`,
-    fields: t.fields,
-    defaults: t.defaults,
-  }
+  const { label, ...rest } = templateOf(type)
+  return { ...rest, key: id, page, title: label, path: `${layoutOf(page).path}#${anchorFor(id)}` }
+}
+
+// What a new section starts with. On a page made in the editor its button
+// jumps to the quote form at the end of that page instead of leaving it.
+export function startingValues(type: OwnType, page: LayoutPage): Row {
+  const { defaults } = BLOCK_TYPES[type]
+  return { ...defaults, ...(isCustomPage(page) && "buttonLink" in defaults && { buttonLink: FORM_LINK }) }
 }
 
 // ---- The top of a page made in the editor ------------------------------------
@@ -243,20 +303,28 @@ export const PAGE_HEADER = {
   title: "Top of the page",
   description: "The main heading, the first lines and the photo beside them. Every page has one, and it stays first.",
   fields: [
-    text("eyebrow", "Small line above the heading"),
-    text("title", "Heading", "What it is, the way people search for it, like “Wedding coffee catering”."),
-    text("titleAccent", "End of the heading, in teal", "Good for the place. Leave empty for one color."),
-    rich("intro", "First lines", "Two or three short sentences."),
-    text("button", "Button", "It scrolls to the quote form at the end of the page. Leave empty for no button."),
-    image("photo", "Photo", "Leave empty for text only."),
+    f.eyebrow,
+    f.text("title", "Heading", "What it is, the way people search for it, like “Wedding coffee catering”."),
+    f.text("titleAccent", "End of the heading, in teal", "Good for the place. Leave empty for one color."),
+    f.rich("intro", "First lines", "Two or three short sentences."),
+    f.text("button", "Button", "It scrolls to the quote form on the page. Leave empty for no button."),
+    ...f.secondButton,
+    f.image("photo", "Photo", "Leave empty for text only."),
+    ...f.topExtras,
+    ...f.topDesign,
   ],
   defaults: {
     eyebrow: "",
     title: "",
     titleAccent: "",
-    intro: r(""),
-    button: "Get my custom quote",
-    photo: img("", ""),
+    intro: f.r(""),
+    button: CTA,
+    second: "",
+    secondLink: PHONE_LINK,
+    photo: f.noPhoto,
+    ...f.noExtras,
+    ...f.topLook,
+    photoShape: "wide",
   },
 }
 export type HeaderData = (typeof PAGE_HEADER)["defaults"]
@@ -275,3 +343,5 @@ export function defFor(key: string, value?: Record<string, unknown> | null): Sec
   if (!isBlockKey(key) || !value || !isBlockType(value.type)) return null
   return blockDef(key, value.type, isLayoutPage(value.page) ? value.page : "home")
 }
+
+export type { SectionData }

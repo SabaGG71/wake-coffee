@@ -6,6 +6,7 @@ import { listUploads } from "@/cms/media"
 import { SECTIONS } from "@/cms/sections"
 import { PAGES } from "@/cms/types"
 import { db } from "@/db"
+import { Screen } from "@/components/admin/screen"
 import { Badge, Card, PageHeader, btn, timeAgo } from "@/components/admin/ui"
 import { cn } from "@/lib/utils"
 
@@ -48,17 +49,26 @@ function PageCard({ href, icon: Icon, title, badge, description, note }: {
   )
 }
 
-export default async function Overview() {
-  const [edits, uploads, made] = db ? await Promise.all([listEdits(), listUploads(), readPages()]) : [[], [], []]
-  const editedKeys = new Set(edits.map((e) => e.key))
-
+export default function OverviewScreen() {
   return (
     <>
       <PageHeader
         title="Overview"
         description="Pick a page to change its text or photos. When you press Save, the change is on the live site within a few seconds."
       />
+      <Screen>
+        <Overview />
+      </Screen>
+    </>
+  )
+}
 
+async function Overview() {
+  const [edits, uploads, made] = db ? await Promise.all([listEdits(), listUploads(), readPages()]) : [[], [], []]
+  const editedKeys = new Set(edits.map((e) => e.key))
+
+  return (
+    <>
       {!db && (
         <Card className="mb-8 border-[#fedf89] bg-[#fffaeb] p-5 text-[0.9375rem] text-[#93370d]">
           The database isn’t connected (DATABASE_URL is missing), so changes can’t be saved yet.

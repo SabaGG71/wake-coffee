@@ -1,41 +1,24 @@
-import { cn } from "@/lib/utils"
-import { cmsSection } from "@/cms/visual"
-import { getSection } from "@/cms/content"
-
-function Spark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={cn("size-4 shrink-0", className)} aria-hidden>
-      <path
-        d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-    </svg>
-  )
-}
+import { Section, Spark, type SectionProps } from "@/components/section"
+import type { SectionData } from "@/cms/sections"
 
 // The running strip from Wavy's design. Two copies so the loop is seamless.
-export async function Ticker() {
-  const { items } = await getSection("home.ticker")
-  const ticker = items.map((item) => item.text).filter(Boolean)
+export function Ticker({ k, s, site }: SectionProps<SectionData<"home.ticker">>) {
+  const lines = s.items.map((item) => item.text).filter(Boolean)
+  if (!lines.length && !site.editing) return null
   return (
-    <div {...cmsSection("home.ticker")} className="overflow-hidden bg-ink py-4 text-white">
+    <Section k={k} s={s} site={site} className="overflow-hidden py-4">
       <div className="flex w-max animate-[ticker_48s_linear_infinite] motion-reduce:animate-none">
         {[0, 1].map((copy) => (
           <ul key={copy} aria-hidden={copy === 1 || undefined} className="flex shrink-0 items-center">
-            {ticker.map((item, i) => (
-              <li
-                key={`${item}-${i}`}
-                className="flex items-center gap-8 pr-8 text-[0.8125rem] font-semibold tracking-[0.16em] whitespace-nowrap uppercase"
-              >
-                {item}
+            {lines.map((line, i) => (
+              <li key={i} className="flex items-center gap-8 pr-8 text-[0.8125rem] font-semibold tracking-[0.16em] whitespace-nowrap uppercase">
+                {line}
                 <Spark className={i % 2 ? "text-seafoam" : "text-gold"} />
               </li>
             ))}
           </ul>
         ))}
       </div>
-    </div>
+    </Section>
   )
 }

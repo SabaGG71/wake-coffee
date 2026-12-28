@@ -3,28 +3,40 @@
 // section is edited, and "Reset to original" brings it back.
 //
 // To make something new editable: add a field here, read it in the component.
-import type { Field, ImageValue, PageKey, Rich, TableValue } from "@/cms/types"
+import type { Field, PageKey, TableValue } from "@/cms/types"
+import {
+  area,
+  background,
+  besidePhoto,
+  boxColor,
+  design,
+  everySection,
+  headingSize,
+  image,
+  img,
+  list,
+  look,
+  maybeLink,
+  noExtras,
+  photoDesign,
+  photoItems,
+  photoLook,
+  photoSide,
+  r,
+  reviewFields,
+  reviewLook,
+  rich,
+  space,
+  text,
+  toggle,
+  topDesign,
+  topExtras,
+  topLook,
+} from "@/cms/fields"
 import * as home from "@/content/home"
 import * as menu from "@/content/menu"
 import * as pkgs from "@/content/packages"
 import { family } from "@/content/site"
-
-// ---- Field helpers ---------------------------------------------------------
-const text = (key: string, label: string, help?: string): Field => ({ type: "text", key, label, help })
-const area = (key: string, label: string, help?: string): Field => ({ type: "text", key, label, help, multiline: true })
-const rich = (key: string, label: string, help?: string): Field => ({ type: "rich", key, label, help })
-const image = (key: string, label: string, help?: string): Field => ({ type: "image", key, label, help })
-const toggle = (key: string, label: string, help?: string): Field => ({ type: "toggle", key, label, help })
-const list = (
-  key: string,
-  label: string,
-  itemName: string,
-  item: Field[],
-  extra: { help?: string; titleKey?: string; max?: number } = {},
-): Field => ({ type: "list", key, label, itemName, item, ...extra })
-
-const r = (value: string): Rich => value
-const img = (src: string, alt: string): ImageValue => ({ src, alt })
 
 const headingHelp = "The first part of the heading, in dark ink."
 const accentHelp = "The end of the heading, shown in teal."
@@ -70,12 +82,8 @@ export const SECTIONS = [
       text("primaryCta", "Main button", "Opens the quote page."),
       text("secondaryCta", "Second button", "Scrolls down to the packages."),
       image("photo", "Main photo"),
-      text("stickerSmall", "Round sticker, small line"),
-      text("stickerBig", "Round sticker, big line"),
-      list("facts", "Facts under the buttons", "fact", [text("label", "Label"), text("value", "Value")], {
-        titleKey: "value",
-        max: 4,
-      }),
+      ...topExtras,
+      ...topDesign,
     ],
     defaults: {
       eyebrow: "Coffee and food catering",
@@ -87,6 +95,8 @@ export const SECTIONS = [
       primaryCta: "Get my custom quote",
       secondaryCta: "See the packages",
       photo: img("barista-at-outdoor-coffee-cart", "A Wake barista making drinks at an outdoor coffee cart"),
+      ...noExtras,
+      ...topLook,
       stickerSmall: "From the",
       stickerBig: "WAKE TEAM",
       facts: home.facts,
@@ -98,8 +108,8 @@ export const SECTIONS = [
     title: "Running strip",
     description: "The dark strip of short lines that scrolls under the top of the page.",
     path: "/",
-    fields: [list("items", "Lines", "line", [text("text", "Line")], { titleKey: "text" })],
-    defaults: { items: home.ticker.map((t) => ({ text: t })) },
+    fields: [list("items", "Lines", "line", [text("text", "Line")], { titleKey: "text" }), background("ink")],
+    defaults: { items: home.ticker.map((t) => ({ text: t })), background: "ink" },
   }),
   section({
     key: "home.family",
@@ -118,8 +128,10 @@ export const SECTIONS = [
         [text("name", "Name"), area("line", "One line about it"), toggle("current", "This is the Mobile Café (shows the label)")],
         { titleKey: "name", max: 4 },
       ),
+      ...everySection(),
     ],
     defaults: {
+      ...look(),
       eyebrow: "The Wake family",
       title: "One team, one standard, three ways to get it.",
       hereLabel: "You are here",
@@ -174,8 +186,10 @@ export const SECTIONS = [
       text("compareTitle", "Comparison table heading"),
       text("compareHint", "Comparison table hint on phones"),
       { type: "table", key: "compare", label: "Comparison table" },
+      ...everySection(),
     ],
     defaults: {
+      ...look(),
       show: pkgs.packagesReady,
       eyebrow: "Packages",
       title: "Our mobile coffee packages.",
@@ -221,8 +235,16 @@ export const SECTIONS = [
       }),
       text("menuButton", "Button to the menu page"),
       text("askLink", "Link to the quote page"),
+      background("mint"),
+      ...besidePhoto,
+      headingSize(),
+      space(),
     ],
     defaults: {
+      ...look("mint"),
+      photoSide: "left",
+      photoShape: "tall",
+      photoFrame: "shadow",
       photo: img("wake-iced-latte", "An iced latte in a Wake cup printed with the wave mascot"),
       eyebrow: "Backed by Wake Coffee & Kitchen",
       title: "Coffee, plus a real menu.",
@@ -248,11 +270,19 @@ export const SECTIONS = [
       area("pastNames", "Who you’ve done events with"),
       area("pastLine", "Line under the names"),
       text("cta", "Link to the quote page"),
-      list("events", "Event types", "event type", [text("name", "Name"), area("line", "One line about it")], {
-        titleKey: "name",
-      }),
+      list(
+        "events",
+        "Event types",
+        "event type",
+        [text("name", "Name"), area("line", "One line about it"), maybeLink("link", "Opens", "Makes the name a link, for example to the page about this kind of event.")],
+        { titleKey: "name" },
+      ),
+      design(toggle("mascot", "Show the mascot in the corner")),
+      ...everySection("ink"),
     ],
     defaults: {
+      ...look("ink"),
+      mascot: true,
       script: "Wherever you are",
       title: "Coffee catering for offices, weddings, and everything in between.",
       intro: "We bring the bar, the baristas, and the food if you want it. You tell us where.",
@@ -260,7 +290,7 @@ export const SECTIONS = [
       pastNames: `${home.pastEvents.with.slice(0, -1).join(", ")} and ${home.pastEvents.with.at(-1)}`,
       pastLine: `Including the ${home.pastEvents.beacon.join(" and the ")}. As seen at the ${home.pastEvents.seenAt}.`,
       cta: "→ Check your date",
-      events: home.events,
+      events: home.events.map((e) => ({ ...e, link: "" })),
     },
   }),
   section({
@@ -273,32 +303,15 @@ export const SECTIONS = [
       text("eyebrow", "Small line above the heading"),
       text("title", "Heading"),
       text("instagramLine", "Line before the Instagram handle"),
-      list(
-        "items",
-        "Photos",
-        "photo",
-        [
-          image("image", "Photo"),
-          {
-            type: "select",
-            key: "span",
-            label: "Size in the grid",
-            options: [
-              { value: "", label: "Small" },
-              { value: "wide", label: "Wide" },
-              { value: "tall", label: "Tall" },
-              { value: "big", label: "Big" },
-            ],
-          },
-        ],
-        { max: 12 },
-      ),
+      photoItems,
+      ...photoDesign,
     ],
     defaults: {
+      ...photoLook,
       eyebrow: "On location",
       title: "From recent events.",
       instagramLine: "More on Instagram,",
-      items: home.gallery.map((g) => ({ image: img(g.photo, g.alt), span: g.span })),
+      items: home.gallery.map((g) => ({ image: img(g.photo, g.alt), span: g.span, caption: "" })),
     },
   }),
   section({
@@ -312,8 +325,10 @@ export const SECTIONS = [
       text("title", "Heading"),
       list("steps", "Steps", "step", [text("title", "Title"), area("body", "Text")], { titleKey: "title", max: 4 }),
       text("callLine", "Line before the phone number"),
+      ...everySection(),
     ],
     defaults: {
+      ...look(),
       eyebrow: "How booking works",
       title: "Three steps. We take it from there.",
       steps: home.steps,
@@ -331,8 +346,14 @@ export const SECTIONS = [
       text("title", "Heading"),
       rich("body", "Text"),
       text("link", "Link under the towns"),
+      background(),
+      boxColor("white"),
+      headingSize(),
+      space(),
     ],
     defaults: {
+      ...look(),
+      boxColor: "white",
       eyebrow: "Where we serve",
       title: "Coffee catering across Monmouth & Ocean County.",
       body: r(
@@ -345,15 +366,14 @@ export const SECTIONS = [
     key: "home.reviews",
     page: "home",
     title: "Reviews",
-    description: "The two big quotes.",
+    description: "What people say about the Wake team.",
     path: "/",
-    fields: [
-      text("eyebrow", "Small line above the quotes"),
-      list("quotes", "Quotes", "quote", [area("text", "Quote", "Without quotation marks.")], { titleKey: "text" }),
-    ],
+    fields: reviewFields,
     defaults: {
+      ...reviewLook,
       eyebrow: "What people say about the Wake team",
-      quotes: home.reviews.map((q) => ({ text: q })),
+      title: "",
+      quotes: home.reviews.map((q) => ({ text: q, name: "", detail: "" })),
     },
   }),
   section({
@@ -362,8 +382,18 @@ export const SECTIONS = [
     title: "Quote form at the bottom",
     description: "The box with the quote form at the end of the home and menu pages.",
     path: "/#quote",
-    fields: [text("eyebrow", "Small line above the heading"), text("title", "Heading"), area("body", "Text")],
+    fields: [
+      text("eyebrow", "Small line above the heading"),
+      text("title", "Heading"),
+      area("body", "Text"),
+      background(),
+      boxColor("mint"),
+      headingSize(),
+      space(),
+    ],
     defaults: {
+      ...look(),
+      boxColor: "mint",
       eyebrow: "Get a quote",
       title: "Bring the full Wake experience to your next event.",
       body: "Check your date and tell us about the event. We’ll come back with the right setup and a custom quote.",
@@ -382,8 +412,10 @@ export const SECTIONS = [
       text("titleAccent", "Heading, teal part", accentHelp),
       rich("body", "Line under the heading"),
       text("button", "Button"),
+      ...everySection(),
     ],
     defaults: {
+      ...look(),
       title: "Coffee and food",
       titleAccent: "catering menu.",
       body: r(
@@ -418,8 +450,10 @@ export const SECTIONS = [
         ],
         { titleKey: "name", help: "The first drink gets the big card." },
       ),
+      ...everySection(),
     ],
     defaults: {
+      ...look(),
       navLabel: "Signatures",
       eyebrow: "From the bar",
       title: "Craft beverages",
@@ -446,8 +480,9 @@ export const SECTIONS = [
       list("drinks", "Drinks", "drink", [text("name", "Name"), text("note", "Small note", "For example 4oz.")], {
         titleKey: "name",
       }),
+      ...everySection(),
     ],
-    defaults: { title: "Classics", drinks: menu.classics.map((d) => ({ name: d.name, note: d.note ?? "" })) },
+    defaults: { ...look(), title: "Classics", drinks: menu.classics.map((d) => ({ name: d.name, note: d.note ?? "" })) },
   }),
   section({
     key: "menu.tea",
@@ -482,8 +517,10 @@ export const SECTIONS = [
         ],
         { titleKey: "name" },
       ),
+      ...everySection("tile"),
     ],
     defaults: {
+      ...look("tile"),
       eyebrow: menu.riptides.line,
       title: "Riptides",
       countLine: "{count} flavors to pick from.",
@@ -508,8 +545,14 @@ export const SECTIONS = [
         [text("name", "Name"), text("accent", "Teal part of the name"), area("line", "Description")],
         { titleKey: "name" },
       ),
+      background(),
+      photoSide(),
+      headingSize(),
+      space(),
     ],
     defaults: {
+      ...look(),
+      photoSide: "left",
       navLabel: "Seasonal",
       eyebrow: menu.seasonal.title,
       title: menu.seasonal.line,
@@ -523,8 +566,8 @@ export const SECTIONS = [
     title: "“Good Food Doesn’t Lie.”",
     description: "The gold band with the mascot.",
     path: "/menu",
-    fields: [text("title", "Heading"), area("body", "Text")],
-    defaults: { title: menu.mission.title, body: menu.mission.line },
+    fields: [text("title", "Heading"), area("body", "Text"), toggle("mascot", "Show the mascot"), ...everySection("gold")],
+    defaults: { title: menu.mission.title, body: menu.mission.line, mascot: true, ...look("gold") },
   }),
   section({
     key: "menu.kitchen",
@@ -541,8 +584,10 @@ export const SECTIONS = [
       text("crowdTitle", "Box heading"),
       area("crowdBody", "Box text"),
       text("crowdButton", "Box button"),
+      ...everySection(),
     ],
     defaults: {
+      ...look(),
       eyebrow: "From the kitchen",
       title: "Scratch-made food, next to the coffee.",
       diets: Object.entries(menu.diets).map(([code, meaning]) => ({ code, meaning })),
@@ -628,8 +673,12 @@ export const SECTIONS = [
       text("basedLabel", "“Based in” label"),
       text("servingLabel", "“Serving” label"),
       text("instagramLabel", "“Instagram” label"),
+      boxColor("mint"),
+      headingSize(),
     ],
     defaults: {
+      boxColor: "mint",
+      headingSize: "normal",
       eyebrow: "Get a quote",
       title: "Get a custom coffee",
       titleAccent: "catering quote.",
@@ -659,8 +708,10 @@ export const SECTIONS = [
         titleKey: "caption",
         max: 3,
       }),
+      ...everySection(),
     ],
     defaults: {
+      ...look(),
       title: "The truck, the carts, and the team behind Wake Coffee & Kitchen.",
       items: [
         {

@@ -5,7 +5,7 @@
 // tables, and nothing here touches the database, so the editor's screens, the
 // server and the tests share it.
 import { site } from "@/content/site"
-import type { CustomPage, Field, ImageValue, Rich } from "@/cms/types"
+import type { CustomPage, Field, ImageValue, Rich, Row } from "@/cms/types"
 import { richToText } from "@/cms/rich"
 
 export type PageStatus = "draft" | "published"
@@ -108,7 +108,7 @@ export function pageDescription(page: Pick<PageInfo, "description">, intro: Rich
 
 // The questions a page shows, for its structured data: every visible
 // "Questions and answers" section, in order.
-export function questionsOn(rows: Record<string, Record<string, unknown> | undefined>, items: { id: string; hidden?: boolean }[]) {
+export function questionsOn(rows: Record<string, Row | undefined>, items: { id: string; hidden?: boolean }[]) {
   return items.flatMap((item) => {
     const row = item.hidden ? undefined : rows[item.id]
     return row?.type === "faq" && Array.isArray(row.items) ? (row.items as { question: string; answer: Rich }[]) : []

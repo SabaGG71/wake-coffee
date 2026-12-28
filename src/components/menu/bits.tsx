@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils"
+import { cms, cmsSection } from "@/cms/visual"
 
 // "Cookie Butter Draft Latte" with "Cookie Butter" in teal, as on the printed menu.
 export function TwoTone({ name, accent }: { name: string; accent?: string }) {
@@ -18,7 +19,7 @@ export function DraftTag({ label = "On draft", className }: { label?: string; cl
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border-2 border-ink bg-gold px-3 py-1 text-[0.6875rem] font-bold tracking-[0.14em] text-ink uppercase",
+        "on-light inline-flex items-center rounded-full border-2 border-ink bg-gold px-3 py-1 text-[0.6875rem] font-bold tracking-[0.14em] text-ink uppercase",
         className,
       )}
     >
@@ -42,7 +43,7 @@ export function DietTags({ diet, meanings }: { diet: string[]; meanings: Record<
         <abbr
           key={d}
           title={meanings[d] ?? d}
-          className="rounded-md border border-teal/40 bg-mint px-1.5 py-px text-[0.6875rem] font-bold tracking-wide text-teal-deep no-underline"
+          className="on-light rounded-md border border-teal/40 bg-mint px-1.5 py-px text-[0.6875rem] font-bold tracking-wide text-teal-deep no-underline"
         >
           {d}
         </abbr>
@@ -55,38 +56,25 @@ export function DietTags({ diet, meanings }: { diet: string[]; meanings: Record<
 // never starts with "·".
 export const keepDots = (line: string) => line.replaceAll(" · ", "\u00a0· ")
 
-// Board: the white, ink-framed card the whole menu is set on.
-export function Board({
-  id,
-  section,
-  className,
-  children,
-}: {
-  id?: string
-  // The editor section this board belongs to (src/cms/visual.ts).
-  section?: string
-  className?: string
-  children: React.ReactNode
-}) {
+// Board: the white, ink-framed card the whole menu is set on. `k` is the
+// section (or the part of one) it shows, `id` its place for the section bar.
+export function Board({ k, id, className, children }: { k: string; id?: string; className?: string; children: React.ReactNode }) {
   return (
     <div
       id={id}
-      data-cms-section={section}
-      className={cn(
-        "rounded-[1.5rem] border-2 border-ink bg-white p-5 shadow-[6px_6px_0_0_var(--color-ink)] sm:p-8",
-        className,
-      )}
+      {...cmsSection(k)}
+      className={cn("on-light rounded-[1.5rem] border-2 border-ink bg-white p-5 shadow-[6px_6px_0_0_var(--color-ink)] sm:p-8", className)}
     >
       {children}
     </div>
   )
 }
 
-export function BoardTitle({ children, aside, edit }: { children: React.ReactNode; aside?: React.ReactNode; edit?: string }) {
+export function BoardTitle({ k, title, aside }: { k: string; title: string; aside?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b-2 border-ink pb-4">
-      <h3 className="display text-[clamp(1.875rem,3.4vw,2.5rem)] text-ink" data-cms={edit}>
-        {children}
+      <h3 className="display text-[clamp(1.875rem,3.4vw,2.5rem)] text-ink" {...cms(k, "title")}>
+        {title}
       </h3>
       {aside}
     </div>

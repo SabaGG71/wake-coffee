@@ -2,8 +2,10 @@ import { notFound } from "next/navigation"
 import type { Metadata } from "next"
 import { PageJsonLd } from "@/components/json-ld"
 import { MenuJsonLd } from "@/components/menu/menu-json-ld"
-import { CustomBody, MenuBody, QuoteBody } from "@/components/page-bodies"
-import { getPaths, getPublishedPages, resolveSlug } from "@/cms/content"
+import { PageView } from "@/components/page-view"
+import { getRows } from "@/cms/content"
+import { isCustomPage } from "@/cms/layout"
+import { pageAt, pathsOf, publishedPagesOf } from "@/cms/rows"
 import { pageMetadata } from "@/cms/seo"
 
 // Every page but the home page, at the address set in the editor: the menu and
@@ -21,13 +23,15 @@ type Props = { params: Promise<{ page: string }> }
 export const instant = false
 
 export async function generateStaticParams() {
-  const [paths, pages] = await Promise.all([getPaths(), getPublishedPages()])
-  return [paths.menu, paths.quote, ...pages.map((page) => `/${page.slug}`)].map((path) => ({ page: path.slice(1) }))
+  const rows = await getRows()
+  const { menu, quote } = pathsOf(rows)
+  return [menu, quote, ...publishedPagesOf(rows).map((page) => `/${page.slug}`)].map((path) => ({ page: path.slice(1) }))
 }
 
 async function find(params: Props["params"]) {
   const slug = decodeURIComponent((await params).page)
-  return (await resolveSlug(slug)) ?? (slug !== slug.toLowerCase() ? resolveSlug(slug.toLowerCase()) : null)
+  const rows = await getRows()
+  return pageAt(rows, slug) ?? pageAt(rows, slug.toLowerCase())
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -38,19 +42,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function SitePage({ params }: Props) {
   const page = await find(params)
   if (!page) notFound()
-  if (page === "quote") return <QuoteBody />
-  if (page === "menu") {
-    return (
-      <>
-        <MenuJsonLd />
-        <MenuBody />
-      </>
-    )
-  }
+  const rows = await getRows()
   return (
     <>
-      <PageJsonLd page={page} />
-      <CustomBody page={page} />
+      {page === "menu" && <MenuJsonLd rows={rows} />}
+      {isCustomPage(page) && <PageJsonLd rows={rows} page={page} />}
+      <PageView rows={rows} page={page} />
     </>
   )
 }

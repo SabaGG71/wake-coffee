@@ -3,9 +3,10 @@
 import type { Field, RichDoc, RichMark, RichNode, TableValue } from "@/cms/types"
 import { builtInPhotos } from "@/lib/assets"
 import { normalizeHex, paletteHex } from "@/cms/palette"
+import { isBackground } from "@/cms/surface"
 import { fieldAt } from "@/cms/visual"
 import { slugify } from "@/cms/paths"
-import { DEFAULT_LINK, isLinkTarget } from "@/cms/links"
+import { DEFAULT_LINK, NO_LINK, isLinkTarget } from "@/cms/links"
 
 const MAX_TEXT = 600
 const MAX_LONG_TEXT = 6000
@@ -96,16 +97,23 @@ export function cleanField(field: Field, value: unknown): unknown {
     case "slug":
       return slugify(str(value, 200))
     case "link":
-      return isLinkTarget(value) ? value : DEFAULT_LINK
+      return isLinkTarget(value) ? value : field.optional ? NO_LINK : DEFAULT_LINK
     case "rich":
       return cleanRich(value)
     case "image": {
-      const v = (value ?? {}) as { src?: unknown; alt?: unknown }
+      const v = (value ?? {}) as { src?: unknown; alt?: unknown; focus?: unknown }
       const src = str(v.src, 120)
-      return { src: isPhotoRef(src) ? src : "", alt: str(v.alt, 300) }
+      const focus = str(v.focus, 10)
+      return { src: isPhotoRef(src) ? src : "", alt: str(v.alt, 300), ...(/^\d{1,3} \d{1,3}$/.test(focus) && { focus }) }
     }
     case "select":
       return field.options.some((o) => o.value === value) ? value : field.options[0].value
+    case "background": {
+      const color = str(value, 20)
+      return isBackground(color) ? color : (normalizeHex(color) ?? field.own)
+    }
+    case "group":
+      return cleanFields(field.fields, value)
     case "toggle":
       return value === true
     case "colors":

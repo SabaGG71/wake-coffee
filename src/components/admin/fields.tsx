@@ -2,13 +2,17 @@
 
 import dynamic from "next/dynamic"
 import { createContext, useCallback, useContext, useId, useState } from "react"
-import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ImageIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, ImageIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { thumbnail } from "@/lib/assets"
+import { applies } from "@/cms/look"
 import { richToText } from "@/cms/rich"
-import { DEFAULT_LINK, linkOptions } from "@/cms/links"
+import { DEFAULT_LINK, NO_LINK, linkOptions } from "@/cms/links"
+import { normalizeHex } from "@/cms/palette"
 import { slugify } from "@/cms/paths"
-import type { Field, ImageValue, Rich, TableValue } from "@/cms/types"
+import { BACKGROUNDS, backgroundHex, isBackground, isDark } from "@/cms/surface"
+import type { Field, ImageValue, Rich, Row, TableValue } from "@/cms/types"
+import { Miniature } from "@/components/admin/miniature"
 import { PhotoPicker, type Picked } from "@/components/admin/photo-picker"
 import { btn } from "@/components/admin/ui"
 
@@ -33,7 +37,11 @@ export function emptyValue(field: Field): Value {
     case "image":
       return { src: "", alt: "" }
     case "link":
-      return DEFAULT_LINK
+      return field.optional ? NO_LINK : DEFAULT_LINK
+    case "background":
+      return field.own
+    case "group":
+      return Object.fromEntries(field.fields.map((f) => [f.key, emptyValue(f)]))
     case "select":
       return field.options[0]?.value ?? ""
     case "toggle":
@@ -47,7 +55,7 @@ export function emptyValue(field: Field): Value {
   }
 }
 
-function Label({ htmlFor, field }: { htmlFor?: string; field: Field }) {
+export function Label({ htmlFor, field }: { htmlFor?: string; field: Pick<Field, "label" | "help"> }) {
   return (
     <div className="mb-1.5">
       <label htmlFor={htmlFor} className="block text-sm font-medium text-ink">
@@ -130,15 +138,16 @@ export function SlugField({ field, value, onChange, host, problem }: { field: Fi
 // The choices depend on the page the section is on, so the screen provides them.
 export const LinkOptions = createContext(linkOptions([], "home"))
 
-function LinkField({ field, value, onChange }: { field: Field; value: string; onChange: OnChange }) {
+function LinkField({ field, value, onChange }: { field: Extract<Field, { type: "link" }>; value: string; onChange: OnChange }) {
   const id = useId()
-  const options = useContext(LinkOptions)
+  const none = field.optional ? [{ value: NO_LINK, label: "Nothing" }] : []
+  const options = [...none, ...useContext(LinkOptions)]
   return (
     <div>
       <Label htmlFor={id} field={field} />
       <select
         id={id}
-        value={options.some((o) => o.value === value) ? value : DEFAULT_LINK}
+        value={options.some((o) => o.value === value) ? value : field.optional ? NO_LINK : DEFAULT_LINK}
         onChange={(e) => onChange(e.target.value)}
         className={cn(inputClass, "h-10")}
       >
@@ -164,6 +173,45 @@ function RichField({ field, value, onChange }: { field: Field; value: Rich; onCh
 }
 
 // ---- Photo -----------------------------------------------------------------
+// What stays in view where the photo is cropped: nine places, "x y" in percent.
+const PLACES = [
+  ["0 0", "Top left"],
+  ["50 0", "Top"],
+  ["100 0", "Top right"],
+  ["0 50", "Left"],
+  ["", "Middle"],
+  ["100 50", "Right"],
+  ["0 100", "Bottom left"],
+  ["50 100", "Bottom"],
+  ["100 100", "Bottom right"],
+]
+
+function KeepInView({ value, onChange }: { value: string; onChange: (focus: string) => void }) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="grid grid-cols-3 overflow-hidden rounded-md border border-ink/15 bg-white" role="radiogroup" aria-label="Keep in view">
+        {PLACES.map(([place, label]) => (
+          <button
+            key={label}
+            type="button"
+            role="radio"
+            aria-checked={value === place}
+            aria-label={label}
+            title={label}
+            onClick={() => onChange(place)}
+            className="group flex size-6 items-center justify-center outline-none focus-visible:bg-mint"
+          >
+            <span className={cn("size-1.5 rounded-full transition-[background-color,scale]", value === place ? "scale-150 bg-teal-deep" : "bg-ink/20 group-hover:bg-teal")} />
+          </button>
+        ))}
+      </div>
+      <p className="text-xs leading-relaxed text-slate">
+        <span className="font-medium text-ink">Keep in view.</span> Which part shows where the photo is cropped.
+      </p>
+    </div>
+  )
+}
+
 function ImageField({ field, value, onChange }: { field: Field; value: ImageValue; onChange: OnChange }) {
   const [open, setOpen] = useState(false)
   const altId = useId()
@@ -183,7 +231,12 @@ function ImageField({ field, value, onChange }: { field: Field; value: ImageValu
         >
           {src ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={src} alt="" className="size-full object-cover" />
+            <img
+              src={src}
+              alt=""
+              className="size-full object-cover"
+              style={v.focus ? { objectPosition: v.focus.replace(/\d+/g, "$&%") } : undefined}
+            />
           ) : (
             <span className="flex size-full flex-col items-center justify-center gap-1.5 text-xs text-slate">
               <ImageIcon className="size-6" aria-hidden />
@@ -209,6 +262,7 @@ function ImageField({ field, value, onChange }: { field: Field; value: ImageValu
             />
             <p className="mt-1 text-xs text-slate/80">Read by Google and by people who can’t see the photo.</p>
           </div>
+          {v.src && <KeepInView value={v.focus ?? ""} onChange={(focus) => onChange({ src: v.src, alt: v.alt, ...(focus && { focus }) })} />}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setOpen(true)} className={cn(btn.base, btn.secondary, "h-9")}>
               {v.src ? "Change photo" : "Choose a photo"}
@@ -257,6 +311,121 @@ function SelectField({ field, value, onChange }: { field: Extract<Field, { type:
         ))}
       </div>
     </div>
+  )
+}
+
+// ---- The ready designs of a section, by picture --------------------------------
+// The screen says how to draw the section with a change to it. Without that,
+// the names alone.
+export const SectionPicture = createContext<((change: Row) => React.ReactNode) | null>(null)
+
+function DesignField({ field, value, onChange }: { field: Extract<Field, { type: "select" }>; value: string; onChange: OnChange }) {
+  const picture = useContext(SectionPicture)
+  if (!picture) return <SelectField field={field} value={value} onChange={onChange} />
+  return (
+    <div>
+      <Label field={field} />
+      <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={field.label}>
+        {field.options.map((o) => {
+          const chosen = value === o.value
+          return (
+            <div key={o.value} className="group relative">
+              <div className={cn("relative h-24 overflow-hidden rounded-lg ring-1 transition-shadow", chosen ? "ring-3 ring-teal-deep" : "ring-ink/15 group-hover:ring-2 group-hover:ring-teal/60")}>
+                <Miniature>{picture({ [field.key]: o.value })}</Miniature>
+              </div>
+              <p className={cn("mt-1.5 flex items-center gap-1 text-[0.8125rem] leading-tight font-medium", chosen ? "text-teal-deep" : "text-slate")} aria-hidden>
+                {chosen && <CheckIcon className="size-3.5 shrink-0" />}
+                {o.label}
+              </p>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={chosen}
+                aria-label={o.label}
+                onClick={() => onChange(o.value)}
+                className="absolute inset-0 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+              />
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+// ---- Background ----------------------------------------------------------------
+// A color of the site, or any other. The text on it follows (src/cms/surface.ts).
+function BackgroundField({ field, value, onChange }: { field: Extract<Field, { type: "background" }>; value: string; onChange: OnChange }) {
+  const [typed, setTyped] = useState<string | null>(null)
+  const custom = !isBackground(value)
+  const hex = backgroundHex(value) ?? "#fbf9f5"
+  const name = BACKGROUNDS.find((b) => b.key === value)?.label ?? hex
+  return (
+    <div>
+      <Label field={field} />
+      <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label={field.label}>
+        {BACKGROUNDS.map((b) => (
+          <button
+            key={b.key}
+            type="button"
+            role="radio"
+            aria-checked={value === b.key}
+            aria-label={b.label}
+            title={b.key === field.own ? `${b.label}, as it comes` : b.label}
+            onClick={() => onChange(b.key)}
+            className={cn(
+              "flex size-7 items-center justify-center rounded-full border border-ink/20 transition-transform outline-none hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal",
+              value === b.key && "ring-2 ring-teal-deep ring-offset-2",
+            )}
+            style={{ backgroundColor: b.hex }}
+          >
+            {value === b.key && <CheckIcon className={cn("size-4", isDark(b.hex) ? "text-white" : "text-[#00101b]")} aria-hidden />}
+          </button>
+        ))}
+        <label
+          title="Any color"
+          className={cn("relative size-7 cursor-pointer overflow-hidden rounded-full border border-ink/20 transition-transform focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal hover:scale-110", custom && "ring-2 ring-teal-deep ring-offset-2")}
+          style={{ background: custom ? hex : "conic-gradient(#e5484d, #f5a524, #f2d13b, #6cbf6a, #2f6fd6, #8b5cf6, #e5484d)" }}
+        >
+          <input type="color" value={hex} onChange={(e) => onChange(e.target.value)} aria-label="Any color" className="absolute inset-0 size-full cursor-pointer opacity-0" />
+        </label>
+      </div>
+      <div className="mt-2.5 flex items-center gap-2 text-xs text-slate">
+        <input
+          value={typed ?? (custom ? hex : "")}
+          placeholder="#hex"
+          maxLength={9}
+          spellCheck={false}
+          aria-label="Color code"
+          onChange={(e) => {
+            setTyped(e.target.value)
+            const code = e.target.value.replace("#", "").length === 6 ? normalizeHex(e.target.value) : null
+            if (code) onChange(code)
+          }}
+          onBlur={() => {
+            const code = typed ? normalizeHex(typed) : null
+            if (code) onChange(code)
+            setTyped(null)
+          }}
+          className={cn(inputClass, "h-8 w-24 px-2.5 font-mono text-xs")}
+        />
+        <span>{custom ? "Your own color" : name}. The text on it changes to stay readable.</span>
+      </div>
+    </div>
+  )
+}
+
+// ---- A part with fields of its own ----------------------------------------------
+function GroupField({ field, value, onChange }: { field: Extract<Field, { type: "group" }>; value: Row; onChange: OnChange }) {
+  return (
+    <fieldset className="space-y-5 rounded-xl border border-ink/10 bg-[#faf9f6] p-4">
+      <legend className="-ml-1 px-1 text-sm font-semibold text-ink">{field.label}</legend>
+      {field.fields
+        .filter((f) => applies(f, value))
+        .map((f) => (
+          <FieldControl key={f.key} field={f} value={value[f.key]} onChange={(v) => onChange({ ...value, [f.key]: v })} />
+        ))}
+    </fieldset>
   )
 }
 
@@ -562,7 +731,15 @@ export function FieldControl({ field, value, onChange }: { field: Field; value: 
     case "image":
       return <ImageField field={field} value={value as ImageValue} onChange={onChange} />
     case "select":
-      return <SelectField field={field} value={String(value ?? "")} onChange={onChange} />
+      return field.pictures ? (
+        <DesignField field={field} value={String(value ?? "")} onChange={onChange} />
+      ) : (
+        <SelectField field={field} value={String(value ?? "")} onChange={onChange} />
+      )
+    case "background":
+      return <BackgroundField field={field} value={String(value || field.own)} onChange={onChange} />
+    case "group":
+      return <GroupField field={field} value={(value as Row) ?? {}} onChange={onChange} />
     case "toggle":
       return <ToggleField field={field} value={Boolean(value)} onChange={onChange} />
     case "colors":

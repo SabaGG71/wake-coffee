@@ -4,13 +4,6 @@ import { readPages } from "@/cms/content"
 import { requireEditor } from "@/cms/session"
 import { EditorShell } from "@/components/admin/ui"
 
-// Checks the session before any editor page renders. It reads the request's
-// cookie, so it sits behind <Suspense> (Next 16 Cache Components).
-async function Guard({ children }: { children: React.ReactNode }) {
-  await requireEditor()
-  return <>{children}</>
-}
-
 // The menu lists the pages made in the editor. If the database doesn't answer,
 // everything else in it still works.
 async function EditorMenu() {
@@ -19,17 +12,8 @@ async function EditorMenu() {
   return <Sidebar pages={pages.map(({ key, name, status }) => ({ key, name, status }))} />
 }
 
-function Loading() {
-  return (
-    <div className="animate-pulse space-y-4" aria-label="Loading">
-      <div className="h-8 w-56 rounded-lg bg-ink/[0.06]" />
-      <div className="h-4 w-96 max-w-full rounded bg-ink/[0.05]" />
-      <div className="mt-8 h-40 rounded-xl bg-ink/[0.05]" />
-      <div className="h-40 rounded-xl bg-ink/[0.05]" />
-    </div>
-  )
-}
-
+// The menu, and the open screen beside it. Each screen checks who's signed in
+// itself (src/components/admin/screen.tsx).
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   return (
     <EditorShell>
@@ -37,11 +21,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
         <EditorMenu />
       </Suspense>
       <div className="lg:pl-64">
-        <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 lg:py-10">
-          <Suspense fallback={<Loading />}>
-            <Guard>{children}</Guard>
-          </Suspense>
-        </main>
+        <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 lg:py-10">{children}</main>
       </div>
     </EditorShell>
   )

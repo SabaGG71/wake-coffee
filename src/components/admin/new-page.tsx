@@ -4,15 +4,20 @@ import { useRouter } from "next/navigation"
 import { useId, useState, useTransition } from "react"
 import { CalendarHeartIcon, CoffeeIcon, CopyIcon, LoaderCircleIcon, SquareIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import type { LayoutPage } from "@/cms/layout"
 import type { PageInfo } from "@/cms/pages"
 import { freeSlug, pageSlugProblem, type SlugPage } from "@/cms/paths"
-import { STARTERS, type StarterKey } from "@/cms/starters"
-import type { CustomPage } from "@/cms/types"
+import { STARTERS, isStarter, type StarterKey } from "@/cms/starters"
 import { createPage } from "@/app/admin/page-actions"
 import { SlugField, inputClass } from "@/components/admin/fields"
 import { Card, btn } from "@/components/admin/ui"
 
 type Existing = Pick<PageInfo, "key" | "name" | "slug" | "status">
+const BUILT_IN: [LayoutPage, string][] = [
+  ["home", "Home page"],
+  ["menu", "Menu page"],
+  ["quote", "Quote page"],
+]
 
 const ICONS: Record<StarterKey, typeof CoffeeIcon> = { service: CoffeeIcon, event: CalendarHeartIcon, blank: SquareIcon }
 
@@ -36,10 +41,10 @@ function Choice({ checked, onSelect, icon: Icon, label, description }: { checked
   )
 }
 
-export function NewPage({ pages, builtIn, host, copy }: { pages: Existing[]; builtIn: Record<SlugPage, string>; host: string; copy: CustomPage | null }) {
+export function NewPage({ pages, builtIn, host, copy }: { pages: Existing[]; builtIn: Record<SlugPage, string>; host: string; copy: LayoutPage | null }) {
   const router = useRouter()
   const nameId = useId()
-  const [from, setFrom] = useState<StarterKey | CustomPage>(copy ?? "service")
+  const [from, setFrom] = useState<StarterKey | LayoutPage>(copy ?? "service")
   const [name, setName] = useState("")
   // Follows the name until it's typed by hand.
   const [typedSlug, setTypedSlug] = useState<string | null>(null)
@@ -48,7 +53,7 @@ export function NewPage({ pages, builtIn, host, copy }: { pages: Existing[]; bui
 
   const slug = typedSlug ?? (name.trim() ? freeSlug(name, pages, builtIn) : "")
   const problem = typedSlug === null ? null : pageSlugProblem(typedSlug, null, pages, builtIn)
-  const copying = pages.some((page) => page.key === from)
+  const copying = !isStarter(from)
 
   const submit = () =>
     start(async () => {
@@ -75,20 +80,23 @@ export function NewPage({ pages, builtIn, host, copy }: { pages: Existing[]; bui
             {(Object.keys(STARTERS) as StarterKey[]).map((key) => (
               <Choice key={key} checked={from === key} onSelect={() => setFrom(key)} icon={ICONS[key]} label={STARTERS[key].label} description={STARTERS[key].description} />
             ))}
-            {pages.length > 0 && (
-              <Choice
-                checked={copying}
-                onSelect={() => setFrom(copy ?? pages[pages.length - 1].key)}
-                icon={CopyIcon}
-                label="A copy of a page"
-                description="Its sections, photos and order, under a new name and address."
-              />
-            )}
+            <Choice
+              checked={copying}
+              onSelect={() => setFrom(copy ?? pages.at(-1)?.key ?? "home")}
+              icon={CopyIcon}
+              label="A copy of a page"
+              description="Its sections, photos and order, under a new name and address."
+            />
           </div>
           {copying && (
             <label className="mt-4 block">
               <span className="block text-sm font-medium text-ink">Page to copy</span>
-              <select value={from} onChange={(e) => setFrom(e.target.value as CustomPage)} className={cn(inputClass, "mt-1.5 h-10")}>
+              <select value={from} onChange={(e) => setFrom(e.target.value as LayoutPage)} className={cn(inputClass, "mt-1.5 h-10")}>
+                {BUILT_IN.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
                 {pages.map((page) => (
                   <option key={page.key} value={page.key}>
                     {page.name}

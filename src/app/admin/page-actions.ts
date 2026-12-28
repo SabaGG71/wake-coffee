@@ -5,12 +5,13 @@
 // session, and every address is checked again here whatever the screen said.
 import { eq, sql } from "drizzle-orm"
 import type { ActionResult } from "@/app/admin/actions"
-import { readBuiltInSlugs, readPageRows, readPages, readSectionForEditing, rowsOfPage } from "@/cms/content"
-import { headerKeyOf, isCustomPage } from "@/cms/layout"
+import { readBuiltInSlugs, readPageRows, readPages, readRows, readSectionForEditing, rowsOfPage } from "@/cms/content"
+import { headerKeyOf, isCustomPage, isLayoutPage } from "@/cms/layout"
 import { cleanFields } from "@/cms/normalize"
 import { PAGE_FIELDS, checkBeforePublish, toPageInfo, type PageInfo } from "@/cms/pages"
 import { pageSlugProblem, previousPageSlugs, slugify } from "@/cms/paths"
 import { refreshSite } from "@/cms/refresh"
+import { sectionOf } from "@/cms/rows"
 import { requireEditor } from "@/cms/session"
 import { buildPage, copyPage, isStarter } from "@/cms/starters"
 import type { CustomPage } from "@/cms/types"
@@ -35,8 +36,8 @@ async function savePageRow(key: CustomPage, data: Record<string, unknown>) {
   refreshSite()
 }
 
-// A new page, always a draft. `from` is a ready layout, or the key of the page
-// to copy. All its rows go in with one insert, so there's never half a page.
+// A new page, always a draft. `from` is a ready layout, or the page to copy:
+// "home", "menu", "quote", or the key of one made here. All its rows go in with one insert, so there's never half a page.
 export async function createPage(input: { from: string; name: string; slug: string }): Promise<ActionResult<{ page: CustomPage }>> {
   await requireEditor()
   try {
@@ -47,14 +48,10 @@ export async function createPage(input: { from: string; name: string; slug: stri
     if (problem) return { ok: false, error: problem }
     if ((await readPages()).length >= MAX_PAGES) return { ok: false, error: "That’s the most pages the editor can hold. Delete one first." }
 
-    let made: ReturnType<typeof copyPage> = null
-    if (isStarter(input.from)) {
-      const contact = (await readSectionForEditing("settings.contact"))!.value as { region?: string }
-      made = buildPage(input.from, { name, slug }, contact.region ?? "")
-    } else if (isCustomPage(input.from)) {
-      const stored = await readPageRows(input.from)
-      made = stored && copyPage(stored, input.from, { name, slug })
-    }
+    const { from } = input
+    const rows = await readRows()
+    const { region } = sectionOf(rows, "settings.contact")
+    const made = isStarter(from) ? buildPage(from, { name, slug }, region) : isLayoutPage(from) ? copyPage(rows, from, { name, slug }, region) : null
     if (!made) return { ok: false, error: "The page to start from isn’t there anymore. Pick another one." }
 
     await requireDb().insert(content).values(made.rows)

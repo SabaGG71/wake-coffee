@@ -6,20 +6,36 @@
  * Wake Mobile Café. Colours sampled from Adam's Wake and Wavy's designs
  * (10.13.26 drafts) and the Wake brand guide.
  */
-@theme inline {
-  --color-paper: #fbf9f5;
+:root {
+  --wake-paper: #fbf9f5;
+  --wake-teal: #21857a;
+  --wake-teal-deep: #0a6b60;
+  --wake-seafoam: #67c3b9;
+  --wake-ink: #00101b;
+  --wake-slate: #2c4954;
+  --wake-gold: #dbbb49;
+}
+
+/*
+ * Not "inline": text, lines and links read these variables where they are, so
+ * a section with its own background can change them (src/cms/surface.ts).
+ */
+@theme static {
+  --color-paper: var(--wake-paper);
   --color-sand: #edeae3;
   --color-mint: #e3f6f4;
   --color-tile: #bbe2df;
-  --color-teal: #21857a;
-  --color-teal-deep: #0a6b60;
-  --color-seafoam: #67c3b9;
-  --color-ink: #00101b;
+  --color-teal: var(--wake-teal);
+  --color-teal-deep: var(--wake-teal-deep);
+  --color-seafoam: var(--wake-seafoam);
+  --color-ink: var(--wake-ink);
   --color-navy: #002d3f;
-  --color-slate: #2c4954;
-  --color-gold: #dbbb49;
+  --color-slate: var(--wake-slate);
+  --color-gold: var(--wake-gold);
   --color-pine: #003c36;
+}
 
+@theme inline {
   --font-sans: var(--font-work-sans);
   --font-heading: var(--font-poppins);
   --font-script: var(--font-caveat);
@@ -71,6 +87,10 @@
   --input: #cfc8bb;
   --ring: #21857a;
   --radius: 0.75rem;
+  /* The big buttons: filled when the mouse is over it, and outlined. */
+  --button-hover: #0a6b60;
+  --button-line: #ffffff;
+  --button-line-hover: #e3f6f4;
 }
 
 /* Page gutter and max width, shared by every section and the header. */
@@ -100,6 +120,23 @@
   letter-spacing: -0.035em;
   line-height: 0.98;
   text-wrap: balance;
+}
+
+/* A light card, chip or label inside a section of any color: the site's own
+   colors again. */
+@utility on-light {
+  color: var(--wake-ink);
+  --color-teal: var(--wake-teal);
+  --color-teal-deep: var(--wake-teal-deep);
+  --color-seafoam: var(--wake-seafoam);
+  --color-ink: var(--wake-ink);
+  --color-slate: var(--wake-slate);
+  --color-gold: var(--wake-gold);
+  --primary: #21857a;
+  --primary-foreground: #ffffff;
+  --button-hover: #0a6b60;
+  --button-line: #ffffff;
+  --button-line-hover: #e3f6f4;
 }
 
 /* Wavy's hard offset shadow, used on framed photos and cards. */
@@ -151,6 +188,24 @@
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* "Room above and below" in the editor. Unlayered, so it wins over the padding
+   the section comes with. */
+[data-space="none"] {
+  padding-block: 0;
+}
+[data-space="small"] {
+  padding-block: 2.5rem;
+  @media (width >= 64rem) {
+    padding-block: 3.5rem;
+  }
+}
+[data-space="large"] {
+  padding-block: 7rem;
+  @media (width >= 64rem) {
+    padding-block: 10rem;
   }
 }
 

@@ -1,23 +1,35 @@
 import { notFound } from "next/navigation"
-import { getContact } from "@/cms/seo"
-import { readBuiltInSlugs, readLayoutForEditing, readPageRows, readPages } from "@/cms/content"
-import { PAGE_HEADER } from "@/cms/blocks"
+import { readRows } from "@/cms/content"
 import { headerKeyOf, isCustomPage } from "@/cms/layout"
 import { questionsOn } from "@/cms/pages"
+import { headerOf, itemsOf, pagesOf, sectionOf, siteOf } from "@/cms/rows"
 import { pageSchema, schemaJson } from "@/cms/schema"
 import { siteUrl } from "@/lib/site-url"
 import { MadePageHeader } from "@/components/admin/made-page-header"
 import { PageSettings } from "@/components/admin/page-settings"
+import { Screen, Waiting } from "@/components/admin/screen"
+
+type Props = { params: Promise<{ page: string }> }
 
 // Address, Google and sharing for a page made in the editor.
-export default async function PageSettingsScreen({ params }: { params: Promise<{ page: string }> }) {
+export default function PageSettingsScreen({ params }: Props) {
+  return (
+    <Screen waiting={<Waiting title />}>
+      <Settings params={params} />
+    </Screen>
+  )
+}
+
+async function Settings({ params }: Props) {
   const { page: key } = await params
   if (!isCustomPage(key)) notFound()
-  const [pages, rows, builtIn, layout, contact] = await Promise.all([readPages(), readPageRows(key), readBuiltInSlugs(), readLayoutForEditing(key), getContact()])
+  const rows = await readRows()
+  const pages = pagesOf(rows)
   const page = pages.find((p) => p.key === key)
-  if (!page || !rows) notFound()
+  if (!page) notFound()
 
-  const header = { ...PAGE_HEADER.defaults, ...rows[headerKeyOf(key)] }
+  const header = headerOf(rows, headerKeyOf(key))
+  const { menu, quote } = sectionOf(rows, "settings.pages")
 
   return (
     <>
@@ -26,11 +38,11 @@ export default async function PageSettingsScreen({ params }: { params: Promise<{
         key={key}
         page={page}
         others={pages.filter((p) => p.key !== key).map(({ key: k, name, slug }) => ({ key: k, name, slug }))}
-        builtIn={builtIn}
+        builtIn={{ menu, quote }}
         host={new URL(siteUrl()).host}
         intro={header.intro}
         photo={header.photo}
-        schema={schemaJson(pageSchema(page, header, questionsOn(rows, layout.items), contact.phoneSchema), 2)}
+        schema={schemaJson(pageSchema(page, header, questionsOn(rows, itemsOf(rows, key)), siteOf(rows).contact.phoneSchema), 2)}
       />
     </>
   )

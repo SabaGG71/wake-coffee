@@ -1,10 +1,10 @@
 import { base, towns } from "@/content/area"
 import { family, site } from "@/content/site"
-import { getCustomPage, getHeader, getQuestions, getSection } from "@/cms/content"
 import { headerKeyOf } from "@/cms/layout"
+import { questionsOn, toPageInfo } from "@/cms/pages"
 import { richToText } from "@/cms/rich"
+import { headerOf, itemsOf, sectionOf, siteOf, type Rows } from "@/cms/rows"
 import { address, areaServed, businessId, pageSchema, schemaJson, type SchemaNode } from "@/cms/schema"
-import { getContact } from "@/cms/seo"
 import type { CustomPage } from "@/cms/types"
 import { absolute } from "@/lib/site-url"
 
@@ -13,8 +13,10 @@ export function SchemaScript({ data }: { data: SchemaNode }) {
 }
 
 // The home page: LocalBusiness structured data.
-export async function JsonLd() {
-  const [contact, pkgs, seo] = await Promise.all([getContact(), getSection("home.packages"), getSection("settings.seo")])
+export function JsonLd({ rows }: { rows: Rows }) {
+  const { contact } = siteOf(rows)
+  const pkgs = sectionOf(rows, "home.packages")
+  const seo = sectionOf(rows, "settings.seo")
 
   const data = {
     "@context": "https://schema.org",
@@ -52,7 +54,7 @@ export async function JsonLd() {
 }
 
 // A page made in the editor.
-export async function PageJsonLd({ page: key }: { page: CustomPage }) {
-  const [page, header, questions, contact] = await Promise.all([getCustomPage(key), getHeader(headerKeyOf(key)), getQuestions(key), getContact()])
-  return page && <SchemaScript data={pageSchema(page, header, questions, contact.phoneSchema)} />
+export function PageJsonLd({ rows, page }: { rows: Rows; page: CustomPage }) {
+  const questions = questionsOn(rows, itemsOf(rows, page))
+  return <SchemaScript data={pageSchema(toPageInfo(page, rows[page]!), headerOf(rows, headerKeyOf(page)), questions, siteOf(rows).contact.phoneSchema)} />
 }

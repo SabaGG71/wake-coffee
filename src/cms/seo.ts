@@ -1,8 +1,9 @@
 import "server-only"
 import type { Metadata } from "next"
-import { getCustomPage, getHeader, getPaths, getSection } from "@/cms/content"
+import { getRows } from "@/cms/content"
 import { headerKeyOf, isCustomPage } from "@/cms/layout"
-import { pageDescription, pageTitle } from "@/cms/pages"
+import { pageDescription, pageTitle, toPageInfo } from "@/cms/pages"
+import { headerOf, pathsOf, sectionOf } from "@/cms/rows"
 import type { BuiltInPage, CustomPage } from "@/cms/types"
 import { site } from "@/content/site"
 import { shareImage } from "@/lib/assets"
@@ -27,9 +28,12 @@ function metadata(path: string, title: string, description: string, image: { src
 // quote pages they come from Site settings → Google and sharing, for a page
 // made in the editor from its own "Address and Google" screen.
 export async function pageMetadata(page: BuiltInPage | CustomPage): Promise<Metadata> {
+  const rows = await getRows()
   if (isCustomPage(page)) {
-    const [info, header] = await Promise.all([getCustomPage(page), getHeader(headerKeyOf(page))])
-    if (!info) return {}
+    const row = rows[page]
+    if (!row) return {}
+    const info = toPageInfo(page, row)
+    const header = headerOf(rows, headerKeyOf(page))
     const photo = info.shareImage.src ? info.shareImage : header.photo
     const src = shareImage(photo.src)
     return {
@@ -37,19 +41,6 @@ export async function pageMetadata(page: BuiltInPage | CustomPage): Promise<Meta
       ...(info.noindex && { robots: { index: false, follow: true } }),
     }
   }
-  const [seo, paths] = await Promise.all([getSection("settings.seo"), getPaths()])
-  return metadata(page === "home" ? "/" : paths[page], seo[`${page}Title`], seo[`${page}Description`], SHARE_IMAGE)
-}
-
-// Contact details with the phone link worked out from the number as typed.
-export async function getContact() {
-  const c = await getSection("settings.contact")
-  const digits = c.phone.replace(/\D/g, "")
-  const e164 = digits.length === 10 ? `+1${digits}` : digits ? `+${digits}` : ""
-  return {
-    ...c,
-    phoneHref: e164 ? `tel:${e164}` : "",
-    phoneSchema: e164.length === 12 ? `+1-${e164.slice(2, 5)}-${e164.slice(5, 8)}-${e164.slice(8)}` : e164,
-    instagramUrl: c.instagram ? `https://www.instagram.com/${c.instagram.replace(/^@/, "")}` : "",
-  }
+  const seo = sectionOf(rows, "settings.seo")
+  return metadata(page === "home" ? "/" : pathsOf(rows)[page], seo[`${page}Title`], seo[`${page}Description`], SHARE_IMAGE)
 }

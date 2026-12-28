@@ -2,16 +2,15 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Logo } from "@/components/logo"
 import { MobileNav } from "@/components/site/mobile-nav"
-import { getPaths, getSection } from "@/cms/content"
 import { siteNav } from "@/content/site"
 import { resolveHref } from "@/cms/paths"
+import { sectionOf, type Rows, type Site } from "@/cms/rows"
 
-export async function Header() {
-  const [family, packages, paths] = await Promise.all([getSection("home.family"), getSection("home.packages"), getPaths()])
-  const nav = siteNav(packages.show).map((item) => ({ ...item, href: resolveHref(item.href, paths) }))
+export function Header({ rows, site: { paths, packages } }: { rows: Rows; site: Site }) {
+  const nav = siteNav(packages).map((item) => ({ ...item, href: resolveHref(item.href, paths) }))
   // Mirrors the "Wake Mobile Café ↗" pill on Adam's Wake header, but scrolls
   // to the family block under the hero: the site links nowhere else.
-  const wake = { label: family.brands[0]?.name ?? "Wake Coffee & Kitchen", href: "/#family" }
+  const wake = { label: sectionOf(rows, "home.family").brands[0]?.name ?? "Wake Coffee & Kitchen", href: "/#family" }
 
   return (
     <header className="sticky top-0 z-40 border-b border-ink/10 bg-paper/90 backdrop-blur-md">

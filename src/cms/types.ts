@@ -19,27 +19,40 @@ export type RichNode = {
   content?: RichNode[]
 }
 
+// One stored piece of the site: the fields of a section, a page, or an order.
+export type Row = Record<string, unknown>
+
 export type RichDoc = { type: "doc"; content: RichNode[] }
 export type Rich = string | RichDoc
 
 // "src" is a built-in photo name ("wake-iced-latte") or an upload ("media:<id>").
-export type ImageValue = { src: string; alt: string }
+// "focus" is the part to keep in view when the photo is cropped, "50 30" for
+// half way across and near the top. Without it, the middle.
+export type ImageValue = { src: string; alt: string; focus?: string }
 
 // The package comparison table. A cell is "yes" (✓), "" (blank), "dots:1" to
 // "dots:3" (●○○ to ●●●), or any other text, shown as written.
 export type TableValue = { columns: string[]; rows: { label: string; cells: string[] }[] }
 
-type Base = { key: string; label: string; help?: string }
+// `group` puts a field under "Design" in the editor instead of "Content".
+// `when` shows it only while another field has one of these values.
+type Base = { key: string; label: string; help?: string; group?: "design"; when?: [key: string, ...values: string[]] }
 
 export type Field =
   | (Base & { type: "text"; multiline?: boolean; placeholder?: string })
   | (Base & { type: "slug" })
   // Where a button goes: a page of the site, or a page made in the editor
   // (src/cms/links.ts).
-  | (Base & { type: "link" })
+  | (Base & { type: "link"; optional?: boolean })
   | (Base & { type: "rich" })
   | (Base & { type: "image" })
-  | (Base & { type: "select"; options: { value: string; label: string }[] })
+  // "pictures" shows each choice as a small picture of the section.
+  | (Base & { type: "select"; options: { value: string; label: string }[]; pictures?: boolean })
+  // A color of the site (src/cms/surface.ts) or any other, as a hex code. "own"
+  // is the one the section comes with.
+  | (Base & { type: "background"; own: string })
+  // A part with fields of its own, stored as one object.
+  | (Base & { type: "group"; fields: Field[] })
   | (Base & { type: "toggle" })
   | (Base & { type: "colors"; max: number })
   | (Base & { type: "list"; item: Field[]; itemName: string; titleKey?: string; max?: number })

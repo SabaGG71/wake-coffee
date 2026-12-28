@@ -1,18 +1,32 @@
 import { notFound } from "next/navigation"
-import { getPaths, readLayoutForEditing, readPages, readSectionForEditing } from "@/cms/content"
-import { linkOptions } from "@/cms/links"
+import { readRows, readSectionForEditing } from "@/cms/content"
+import { linkOptions, sectionLinks } from "@/cms/links"
 import { resolveHref } from "@/cms/paths"
-import { ITEM_LABELS, isHeaderKey, isLayoutPage, layoutItemOf } from "@/cms/layout"
+import { ITEM_LABELS, isBlockKey, isHeaderKey, isLayoutPage, layoutItemOf } from "@/cms/layout"
+import { itemsOf, pagesOf, pathsOf } from "@/cms/rows"
 import { findSection } from "@/cms/sections"
 import { PAGES } from "@/cms/types"
+import { Screen, Waiting } from "@/components/admin/screen"
 import { SectionEditor, type Visibility } from "@/components/admin/section-editor"
 
-export default async function EditSection({ params }: { params: Promise<{ key: string }> }) {
+type Props = { params: Promise<{ key: string }> }
+
+export default function SectionScreen({ params }: Props) {
+  return (
+    <Screen waiting={<Waiting title />}>
+      <EditSection params={params} />
+    </Screen>
+  )
+}
+
+async function EditSection({ params }: Props) {
   const { key } = await params
-  const current = await readSectionForEditing(decodeURIComponent(key))
+  const [current, rows] = await Promise.all([readSectionForEditing(decodeURIComponent(key)), readRows()])
   if (!current) notFound()
-  const { def, block } = current
-  const [paths, made] = await Promise.all([getPaths(), readPages()])
+  const { def } = current
+  const paths = pathsOf(rows)
+  const made = pagesOf(rows)
+  const items = isLayoutPage(def.page) ? itemsOf(rows, def.page) : []
   const custom = made.find((p) => p.key === def.page)
   const title = custom?.name ?? PAGES.find((p) => p.key === def.page)?.title
   if (!title) notFound()
@@ -22,11 +36,10 @@ export default async function EditSection({ params }: { params: Promise<{ key: s
   const item = layoutItemOf(def.page, def.key)
   let visibility: Visibility | null = null
   if (item && isLayoutPage(def.page)) {
-    const layout = await readLayoutForEditing(def.page)
     visibility = {
       page: def.page,
       item,
-      hidden: Boolean(layout.items.find((i) => i.id === item)?.hidden),
+      hidden: Boolean(items.find((i) => i.id === item)?.hidden),
       label: item === def.key ? def.title : (ITEM_LABELS[item] ?? findSection(item)?.title ?? def.title),
     }
   }
@@ -34,6 +47,8 @@ export default async function EditSection({ params }: { params: Promise<{ key: s
   return (
     <SectionEditor
       sectionKey={def.key}
+      page={def.page}
+      rows={rows}
       title={def.title}
       description={def.description}
       path={draft ? `/admin/preview/${def.path}` : resolveHref(def.path, paths)}
@@ -42,10 +57,10 @@ export default async function EditSection({ params }: { params: Promise<{ key: s
       initial={current.value}
       edited={current.edited}
       updatedAt={current.updatedAt}
-      added={block ? "section" : isHeaderKey(def.key) ? "top" : null}
+      added={isBlockKey(def.key) ? "section" : isHeaderKey(def.key) ? "top" : null}
       visibility={visibility}
       draft={draft}
-      links={linkOptions(made, def.page)}
+      links={linkOptions(made, def.page, sectionLinks(rows, items, def.key))}
     />
   )
 }

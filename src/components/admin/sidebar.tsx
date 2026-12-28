@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import { ExternalLinkIcon, FileTextIcon, HomeIcon, ImageIcon, LayoutGridIcon, LogOutIcon, MenuIcon, MousePointerClickIcon, PlusIcon, ReceiptTextIcon, SettingsIcon, UtensilsIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { logout } from "@/app/admin/actions"
@@ -32,6 +32,11 @@ function isActive(pathname: string, href: string, exact?: boolean) {
   return Boolean(editing && href === `/admin/pages/${editing[1]}`)
 }
 
+// The menu can wake up after the first click, when another screen is open than
+// the one it was drawn for. So it marks the open one only once it's awake.
+const never = () => () => {}
+const useAwake = () => useSyncExternalStore(never, () => true, () => false)
+
 function Brand() {
   return (
     <Link href="/admin" className="flex items-center gap-3 px-2">
@@ -47,10 +52,11 @@ function Brand() {
 
 function Nav({ pages, onNavigate }: { pages: SidebarPage[]; onNavigate?: () => void }) {
   const pathname = usePathname()
+  const awake = useAwake()
   return (
     <nav aria-label="Editor" className="mt-8 mb-4 flex min-h-0 flex-col gap-0.5 overflow-y-auto">
       {navFor(pages).map((item) => {
-        const active = isActive(pathname, item.href, item.exact)
+        const active = awake && isActive(pathname, item.href, item.exact)
         return (
           <Link
             key={item.href}

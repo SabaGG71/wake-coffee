@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
-import { BLOCK_TYPES, PAGE_HEADER, hasSample, isBlockType } from "@/cms/blocks"
-import { normalizeLayout } from "@/cms/layout"
+import { COPIED, PAGE_HEADER, hasSample, isBlockType, templateOf } from "@/cms/blocks"
+import { layoutOf, normalizeLayout } from "@/cms/layout"
 import { cleanFields } from "@/cms/normalize"
 import { DESCRIPTION_MAX, checkBeforePublish, pageDescription, toPageInfo } from "@/cms/pages"
 import { pageSchema, schemaJson } from "@/cms/schema"
@@ -22,12 +22,12 @@ for (const starter of Object.keys(STARTERS).filter(isStarter)) {
     expect(toPageInfo(page, stored[page])).toMatchObject({ ...input, status: "draft", title: "", footer: false })
     expect(normalizeLayout(page, stored[`layout.${page}`].items, blocks.map((row) => row.key))).toEqual(blocks.map((row) => ({ id: row.key })))
     // Saving a section unchanged keeps every word and photo of it.
-    expect(cleanFields(PAGE_HEADER.fields, top)).toEqual(top)
+    expect(cleanFields(PAGE_HEADER.fields, { ...PAGE_HEADER.defaults, ...top })).toEqual({ ...PAGE_HEADER.defaults, ...top })
     for (const { data } of blocks) {
       const { type, page: on, ...fields } = data
       if (!isBlockType(type)) throw new Error(`Unknown section type: ${type}`)
       expect(on).toBe(page)
-      expect(cleanFields(BLOCK_TYPES[type].fields, fields)).toEqual(fields)
+      expect(cleanFields(templateOf(type).fields, fields)).toEqual(fields)
     }
     // Every photo is there, and says what it shows.
     for (const [, src, alt] of JSON.stringify(rows).matchAll(/"src":"([^"]+)","alt":"([^"]*)"/g)) {
@@ -55,6 +55,48 @@ test("a copy shares nothing with the first page but its content", () => {
     (from[`layout.${of}`].items as typeof items).map(({ id, hidden }) => ({ ...from[id], page: "", hidden }))
   expect(words(copied, copy.page)).toEqual(words(stored, page))
   expect(copyPage(stored, "page.00000000", input)).toBeNull()
+})
+
+for (const source of ["home", "menu", "quote"] as const) {
+  test(`a copy of the ${source} page has everything on it, as sections of its own`, () => {
+    const { page, rows } = copyPage({}, source, { name: "Office lunch", slug: "office-lunch" }, "Wall")!
+    const copied = store(rows)
+    const items = copied[`layout.${page}`].items as { id: string }[]
+    // In the same order. The quote form comes by itself at the end.
+    expect(items.map(({ id }) => copied[id].type)).toEqual(layoutOf(source).items.filter((id) => id !== "home.quote"))
+    for (const { id } of items) {
+      const { type, page: on, ...fields } = copied[id]
+      if (!isBlockType(type)) throw new Error(`Unknown section type: ${type}`)
+      expect(COPIED).toContain(type)
+      expect(on).toBe(page)
+      expect(cleanFields(templateOf(type).fields, fields)).toEqual(fields)
+    }
+    const top = { ...PAGE_HEADER.defaults, ...copied[page.replace("page.", "header.")] }
+    expect(top).toMatchObject({ title: "Office lunch", titleAccent: "in Wall" })
+    expect(cleanFields(PAGE_HEADER.fields, top)).toMatchObject({ intro: top.intro, photo: top.photo, design: top.design, button: top.button })
+    expect(toPageInfo(page, copied[page])).toMatchObject({ name: "Office lunch", status: "draft", footer: false })
+  })
+}
+
+test("buttons on a copied page stay on that page", () => {
+  const stored = {
+    "layout.home": { items: [{ id: "home.packages" }, { id: "block.11111111" }, { id: "block.22222222", hidden: true }] },
+    "block.11111111": { type: "cta", page: "home", title: "One", buttonLink: "block.22222222" },
+    "block.22222222": { type: "cta", page: "home", title: "Two", buttonLink: "/quote" },
+  }
+  const { page, rows } = copyPage(stored, "home", input)!
+  const copied = store(rows)
+  const [packages, one, two] = copied[`layout.${page}`].items as { id: string; hidden?: boolean }[]
+  expect(copied[one.id]).toMatchObject({ title: "One", buttonLink: two.id })
+  expect(copied[two.id]).toMatchObject({ title: "Two", buttonLink: "#quote" })
+  expect(two.hidden).toBe(true)
+  expect(copied[page.replace("page.", "header.")]).toMatchObject({ second: "See the packages", secondLink: packages.id })
+
+  // Packages that are switched off on the site stay off on the copy.
+  const off = copyPage({ "home.packages": { show: false } }, "home", input)!
+  const layout = store(off.rows)[`layout.${off.page}`].items as { id: string; hidden?: boolean }[]
+  expect(layout.filter((item) => item.hidden).map((item) => store(off.rows)[item.id].type)).toEqual(["home.packages"])
+  expect(store(off.rows)[off.page.replace("page.", "header.")].second).toBe("")
 })
 
 test("Google's description is the client's, or whole sentences from the page", () => {

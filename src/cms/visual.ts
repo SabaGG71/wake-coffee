@@ -4,13 +4,16 @@
 //
 //   data-cms="home.hero:title"              a field (section key : field path)
 //   data-cms="home.packages:packages.2.cta" a field inside a list item
+//   data-cms="block.1a2b3c4d:tea.title"     a field of one part of a section
 //   data-cms-section="home.hero"            the whole section (opens its form)
 //
-// The attributes are plain data; on the public site they do nothing.
+// The attributes are plain data; on the public site they do nothing. `k` is what
+// the marks of a section start with: its key, or its key and a part.
 import type { Field } from "@/cms/types"
 
-export const cms = (key: string, path: string) => ({ "data-cms": `${key}:${path}` })
-export const cmsSection = (key: string) => ({ "data-cms-section": key })
+export const mark = (k: string, path: string) => (k.includes(":") ? `${k}.${path}` : `${k}:${path}`)
+export const cms = (k: string, path: string) => ({ "data-cms": mark(k, path) })
+export const cmsSection = (k: string) => ({ "data-cms-section": k.split(":")[0] })
 
 // A list of photos the page editor can add to and remove from in place.
 // "grid": add tiles go at the end (gallery); "overlay": an add button on the
@@ -37,6 +40,7 @@ export function fieldAt(fields: Field[], path: string): Field | null {
     field = list.find((f) => f.key === part) ?? null
     if (!field) return null
     if (field.type === "list") list = field.item
+    if (field.type === "group") list = field.fields
   }
   return field
 }

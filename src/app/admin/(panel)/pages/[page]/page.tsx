@@ -1,11 +1,12 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react"
-import { getPaths, listEdits, readLayoutForEditing, readPages, readStoredContent } from "@/cms/content"
+import { ChevronRightIcon, CopyIcon, ExternalLinkIcon } from "lucide-react"
+import { blockName, listEdits, readRows } from "@/cms/content"
 import { resolveHref } from "@/cms/paths"
+import { blockOf, headerOf, itemsOf, pagesOf, pathsOf } from "@/cms/rows"
 import { SECTIONS } from "@/cms/sections"
-import { BLOCK_TYPES, PAGE_HEADER, defFor, hasSample } from "@/cms/blocks"
-import { ITEM_LABELS, ITEM_PARTS, headerKeyOf, isBlockKey, isCustomPage, isLayoutPage } from "@/cms/layout"
+import { defFor, hasSample, templateOf } from "@/cms/blocks"
+import { ITEM_LABELS, ITEM_PARTS, headerKeyOf, isBlockKey, isCustomPage, isLayoutPage, layoutOf } from "@/cms/layout"
 import { checkBeforePublish } from "@/cms/pages"
 import { PAGES, type Field, type ImageValue } from "@/cms/types"
 import { thumbnail } from "@/lib/assets"
@@ -14,6 +15,7 @@ import { Badge, Card, PageHeader, btn, timeAgo } from "@/components/admin/ui"
 import { LayoutEditor, type LayoutRow } from "@/components/admin/layout-editor"
 import { MadePageHeader } from "@/components/admin/made-page-header"
 import { PublishCard } from "@/components/admin/publish-card"
+import { Screen, Waiting } from "@/components/admin/screen"
 
 // The first photo a section shows now: a photo field, or the first photo in a list.
 function firstPhoto(fields: Field[], value: Record<string, unknown>) {
@@ -32,10 +34,21 @@ function firstPhoto(fields: Field[], value: Record<string, unknown>) {
   return null
 }
 
-export default async function PageSections({ params }: { params: Promise<{ page: string }> }) {
+type Props = { params: Promise<{ page: string }> }
+
+export default function PageScreen({ params }: Props) {
+  return (
+    <Screen waiting={<Waiting title />}>
+      <PageSections params={params} />
+    </Screen>
+  )
+}
+
+async function PageSections({ params }: Props) {
   const { page: key } = await params
-  const [editList, stored, paths, madePages] = await Promise.all([listEdits(), readStoredContent(), getPaths(), readPages()])
-  const made = madePages.find((p) => p.key === key)
+  const [editList, stored] = await Promise.all([listEdits(), readRows()])
+  const paths = pathsOf(stored)
+  const made = pagesOf(stored).find((p) => p.key === key)
   const page = made ? { key: made.key, title: made.name, path: made.key, description: "" } : PAGES.find((p) => p.key === key)
   if (!page) notFound()
 
@@ -54,6 +67,9 @@ export default async function PageSections({ params }: { params: Promise<{ page:
       actions={
         page.key !== "settings" && (
           <>
+            <Link href={`/admin/pages/new?copy=${page.key}`} className={cn(btn.base, btn.quiet)}>
+              <CopyIcon className="size-4" aria-hidden /> Copy
+            </Link>
             <a href={live} target="_blank" rel="noopener noreferrer" className={cn(btn.base, btn.secondary)}>
               View page <ExternalLinkIcon className="size-4" aria-hidden />
             </a>
@@ -97,7 +113,8 @@ export default async function PageSections({ params }: { params: Promise<{ page:
     )
   }
 
-  const layout = await readLayoutForEditing(page.key)
+  const items = itemsOf(stored, page.key)
+  const { top, bottom } = layoutOf(page.key)
   // A new page's sections are all written the moment it's made. Only what was
   // changed after that counts as changed.
   const changed = (id: string) => {
@@ -106,16 +123,15 @@ export default async function PageSections({ params }: { params: Promise<{ page:
   }
   const rowFor = (id: string, fixed?: "top" | "bottom"): LayoutRow | null => {
     if (isBlockKey(id)) {
-      const block = layout.blocks[id]
+      const block = blockOf(stored, id)
       if (!block) return null
-      const type = BLOCK_TYPES[block.type]
-      const heading = block.title.trim()
-      const named = Boolean(heading) && !hasSample(heading)
+      const type = templateOf(block.type)
+      const name = blockName(block.data)
       return {
         id,
-        title: named ? heading : type.label,
-        description: named ? type.label : type.description,
-        thumb: firstPhoto(type.fields, { ...type.defaults, ...stored[id] }),
+        title: name ?? type.label,
+        description: name ? type.label : type.description,
+        thumb: firstPhoto(type.fields, block.data),
         edited: changed(id),
         sample: hasSample(stored[id]),
         block: true,
@@ -136,16 +152,16 @@ export default async function PageSections({ params }: { params: Promise<{ page:
       description:
         fixed === "bottom" && def.page !== page.key ? "The same quote form as at the bottom of the home page." : def.description,
       thumb: firstPhoto(def.fields as Field[], { ...def.defaults, ...stored[id] }),
-      edited: latest ? (id === layout.top ? changed(id) : timeAgo(latest)) : null,
-      sample: id === layout.top && hasSample(stored[id]),
+      edited: latest ? (id === top ? changed(id) : timeAgo(latest)) : null,
+      sample: id === top && hasSample(stored[id]),
       block: false,
       parts: parts?.map((k) => ({ id: k, title: defFor(k)?.title ?? k })),
     }
   }
   const ids: [string, "top" | "bottom" | undefined][] = [
-    [layout.top, "top"],
-    ...layout.items.map((item): [string, undefined] => [item.id, undefined]),
-    ...(layout.bottom ? [[layout.bottom, "bottom"] as [string, "bottom"]] : []),
+    [top, "top"],
+    ...items.map((item): [string, undefined] => [item.id, undefined]),
+    ...(bottom ? [[bottom, "bottom"] as [string, "bottom"]] : []),
   ]
   const rows: Record<string, LayoutRow> = {}
   for (const [id, fixed] of ids) {
@@ -154,7 +170,7 @@ export default async function PageSections({ params }: { params: Promise<{ page:
   }
 
   // What's worth doing before a draft goes live.
-  const samples = [{ id: layout.top }, ...layout.items].flatMap((item) => (!item.hidden && rows[item.id]?.sample ? [rows[item.id].title] : []))
+  const samples = [{ id: top, hidden: false }, ...items].flatMap((item) => (!item.hidden && rows[item.id]?.sample ? [rows[item.id].title] : []))
 
   return (
     <>
@@ -163,7 +179,7 @@ export default async function PageSections({ params }: { params: Promise<{ page:
         <PublishCard
           page={made.key}
           name={made.name}
-          check={checkBeforePublish(made, { ...PAGE_HEADER.defaults, ...stored[headerKeyOf(made.key)] }, samples)}
+          check={checkBeforePublish(made, headerOf(stored, headerKeyOf(made.key)), samples)}
         />
       )}
       {!isCustomPage(page.key) && page.key !== "home" && (
@@ -174,7 +190,7 @@ export default async function PageSections({ params }: { params: Promise<{ page:
           </Link>
         </p>
       )}
-      <LayoutEditor key={page.key} page={page.key} rows={rows} initial={layout.items} draft={made?.status === "draft"} />
+      <LayoutEditor key={page.key} page={page.key} rows={rows} content={stored} initial={items} draft={made?.status === "draft"} />
     </>
   )
 }
